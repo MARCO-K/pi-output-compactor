@@ -12,7 +12,7 @@ Two extensions, seven commands, one runtime dependency (`shell-quote`).
 can rewrite it in ACTIVE mode:
 
 - **Report mode** (default, read-only): measures output and estimates what an
-  RTK-style compaction *could* save.
+  [RTK-style](https://github.com/rtk-ai/rtk) compaction *could* save.
 - **ACTIVE mode**: rewrites safe outputs before they reach the model —
   grouped/trimmed grep matches, head+signature reads, directory-grouped find
   results, capped ls listings, head/tail git output, failure-preserving test
@@ -127,6 +127,29 @@ modules behind small interfaces, tested without pi:
 - Waste flags are informational; counters are per session.
 - The tool log rotates past 5MB into one backup generation
   (`tool-log.1.jsonl`).
+
+## Inspiration & related work
+
+The compaction approach is inspired by **RTK** —
+[rtk-ai/rtk](https://github.com/rtk-ai/rtk) (Apache-2.0), created and
+maintained by the [rtk-ai](https://github.com/rtk-ai) organization (top
+contributors [@KuSh](https://github.com/KuSh) and
+[@aeppling](https://github.com/aeppling)); the extension headers say
+"RTK-style" in its honor. RTK runs as a CLI proxy that rewrites commands;
+this repo takes the same output-compaction idea at the extension level — no
+proxy, no command rewriting.
+
+Peers surveyed during development:
+
+- [MasuRii/pi-rtk-optimizer](https://github.com/MasuRii/pi-rtk-optimizer) —
+  RTK-style rewriting + output compaction for pi
+- [yvgude/lean-ctx](https://github.com/yvgude/lean-ctx) — tool-level context
+  runtime
+- [chopratejas/headroom](https://github.com/chopratejas/headroom) —
+  wire-level compression proxy
+- [Entelligentsia/tokbench](https://github.com/Entelligentsia/tokbench) —
+  independent eval of token-saving middleware (the reason this repo accounts
+  savings per call rather than claiming run-level costs)
 
 ## Development
 
