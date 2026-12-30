@@ -14,12 +14,11 @@ so future reviews don't re-suggest them without new evidence.
   const-assignment crash slipped through (ACTIVE mode + no-op compaction).
   Lib-only tests don't exercise extension handlers — keep them in the loop for
   handler changes.
-- [ ] **Savings Ledger extraction.** `State` (samples ring, by-command
-  aggregates, totals) and the percentage formatting live in
-  `token-saver-report.ts`'s closure; `/tk-save` formatting is untested. Extract
-  a pure `lib/savings-ledger.ts` — `observe(...)` + `summary()` — so the report
-  has one testable interface and the extension shrinks to a caller. Mirrors
-  what `lib/tool-log.ts` did for the logger.
+- [x] **Savings Ledger extraction** (done 2026-12-30): `lib/savings-ledger.ts`
+  owns accounting (`observe`/`summary`) and rendering (`formatReport` /
+  `formatFooter`); `/tk-save` and the status footer are pure calls into it, and
+  the accounting/formatting logic is now tested without pi. The `samples` ring
+  was dropped in the process — it was pushed and shifted but never read.
 
 ## Worth exploring
 

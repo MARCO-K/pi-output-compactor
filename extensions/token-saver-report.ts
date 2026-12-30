@@ -40,6 +40,7 @@ import {
 } from "./lib/settings.ts";
 import { commandKey } from "./lib/command-taxonomy.ts";
 import { compactToolResult, estimateCompressedChars } from "./lib/compaction-policy.ts";
+import { SavingsLedger, formatFooter, formatReport } from "./lib/savings-ledger.ts";
 import { report } from "./lib/report.ts";
 
 const SETTINGS_FILE = join(homedir(), ".pi", "agent", "token-saver-settings.json");
@@ -52,56 +53,17 @@ function persist(): void {
   savePersisted(SETTINGS_FILE, settings);
 }
 
-interface Sample {
-  command: string;
-  outputChars: number;
-  outputTokens: number;
-  estimatedSavedTokens: number;
-  actualSavedTokens: number;
-}
-
-interface Aggregate {
-  calls: number;
-  outputTokens: number;
-  estimatedSavedTokens: number;
-  actualSavedTokens: number;
-  compactedCalls: number;
-}
-
-interface State {
-  samples: Sample[];
-  totalOutputTokens: number;
-  totalEstimatedSavedTokens: number;
-  totalActualSavedTokens: number;
-  compactedCalls: number;
-  byCommand: Map<string, Aggregate>;
-}
-
-const MAX_SAMPLES = 500;
+// Per-built-in-tool ratios and the ACTIVE-mode decision live in
+// lib/compaction-policy.ts; savings accounting and report rendering live in
+// lib/savings-ledger.ts. The extension holds only pi wiring and state.
 
 export default function (pi: ExtensionAPI) {
-  const state: State = {
-    samples: [],
-    totalOutputTokens: 0,
-    totalEstimatedSavedTokens: 0,
-    totalActualSavedTokens: 0,
-    compactedCalls: 0,
-    byCommand: new Map(),
-  };
+  const ledger = new SavingsLedger();
 
   function updateFooter(ctx: { ui: { setWidget: (k: string, l: string[]) => void } }) {
-    if (state.totalOutputTokens <= 0) return;
     if (typeof (ctx.ui as { setWidget?: unknown }).setWidget !== "function") return;
-    const mode = settings.active ? "ACTIVE" : "report";
-    let summary: string;
-    if (settings.active) {
-      const pct = (state.totalActualSavedTokens / state.totalOutputTokens) * 100;
-      summary = `[${mode}] saved ${state.totalActualSavedTokens.toLocaleString()} tok actual (${pct.toFixed(0)}% of ${state.totalOutputTokens.toLocaleString()}; potential ${state.totalEstimatedSavedTokens.toLocaleString()})`;
-    } else {
-      const pct = (state.totalEstimatedSavedTokens / state.totalOutputTokens) * 100;
-      summary = `[${mode}] ${state.totalEstimatedSavedTokens.toLocaleString()} tok potential savings (${pct.toFixed(0)}% of ${state.totalOutputTokens.toLocaleString()})`;
-    }
-    ctx.ui.setWidget("tk-save", [summary]);
+    const footer = formatFooter(ledger.summary(), settings.active);
+    if (footer) ctx.ui.setWidget("tk-save", [footer]);
   }
 
   pi.on("tool_result", (event, ctx) => {
@@ -135,27 +97,13 @@ export default function (pi: ExtensionAPI) {
       });
     }
 
-    const key = commandKey(commandForRule, tool);
-    const agg = state.byCommand.get(key) ?? {
-      calls: 0,
-      outputTokens: 0,
-      estimatedSavedTokens: 0,
-      actualSavedTokens: 0,
-      compactedCalls: 0,
-    };
-    agg.calls += 1;
-    agg.outputTokens += outputTokens;
-    agg.estimatedSavedTokens += estimatedSavedTokens;
-    agg.actualSavedTokens += actualSavedTokens;
-    if (compact) agg.compactedCalls += 1;
-    state.byCommand.set(key, agg);
-
-    state.totalOutputTokens += outputTokens;
-    state.totalEstimatedSavedTokens += estimatedSavedTokens;
-    state.totalActualSavedTokens += actualSavedTokens;
-    if (compact) state.compactedCalls += 1;
-    state.samples.push({ command: commandForRule, outputChars, outputTokens, estimatedSavedTokens, actualSavedTokens });
-    if (state.samples.length > MAX_SAMPLES) state.samples.shift();
+    ledger.observe({
+      key: commandKey(commandForRule, tool),
+      outputTokens,
+      estimatedSavedTokens,
+      actualSavedTokens,
+      compacted: compact !== null,
+    });
 
     updateFooter(ctx);
 
@@ -254,45 +202,12 @@ export default function (pi: ExtensionAPI) {
   pi.registerCommand("tk-save", {
     description: "Show token savings report",
     handler: async (_args, ctx) => {
-      if (state.totalOutputTokens === 0) {
+      const summary = ledger.summary();
+      if (summary.outputTokens === 0) {
         ctx.ui.notify("No tool output measured yet.", "info");
         return;
       }
-      const lines: string[] = [];
-      lines.push(`Mode: ${settings.active ? "ACTIVE (rewriting)" : "report (read-only)"}`);
-      lines.push(`Output tokens measured: ${state.totalOutputTokens.toLocaleString()}`);
-      if (settings.active) {
-        const actualPct = (state.totalActualSavedTokens / state.totalOutputTokens) * 100;
-        const estPct = (state.totalEstimatedSavedTokens / state.totalOutputTokens) * 100;
-        lines.push(`Actual tokens saved: ${state.totalActualSavedTokens.toLocaleString()} (${actualPct.toFixed(1)}%) across ${state.compactedCalls} compacted calls`);
-        lines.push(`Potential savings (estimated): ${state.totalEstimatedSavedTokens.toLocaleString()} (${estPct.toFixed(1)}%)`);
-      } else {
-        const estPct = (state.totalEstimatedSavedTokens / state.totalOutputTokens) * 100;
-        lines.push(`Potential savings (estimated, nothing rewritten): ${state.totalEstimatedSavedTokens.toLocaleString()} (${estPct.toFixed(1)}%)`);
-      }
-      lines.push("");
-      lines.push(settings.active ? "By command (actual / estimated):" : "By command (potential savings):");
-      const sorted = [...state.byCommand.entries()].sort((a, b) =>
-        settings.active ? b[1].actualSavedTokens - a[1].actualSavedTokens || b[1].estimatedSavedTokens - a[1].estimatedSavedTokens
-          : b[1].estimatedSavedTokens - a[1].estimatedSavedTokens,
-      );
-      for (const [cmd, agg] of sorted) {
-        if (settings.active) {
-          const actPct = agg.outputTokens > 0 ? (agg.actualSavedTokens / agg.outputTokens) * 100 : 0;
-          const estPct = agg.outputTokens > 0 ? (agg.estimatedSavedTokens / agg.outputTokens) * 100 : 0;
-          lines.push(
-            `  ${cmd}  x${agg.calls} (${agg.compactedCalls} compacted)  actual ${agg.actualSavedTokens.toLocaleString()} tok (${actPct.toFixed(0)}%)  est ${agg.estimatedSavedTokens.toLocaleString()} tok (${estPct.toFixed(0)}%)`,
-          );
-        } else {
-          const pct = agg.outputTokens > 0 ? (agg.estimatedSavedTokens / agg.outputTokens) * 100 : 0;
-          lines.push(`  ${cmd}  x${agg.calls}  saved ${agg.estimatedSavedTokens.toLocaleString()} tok (${pct.toFixed(0)}%)`);
-        }
-      }
-      lines.push("");
-      lines.push(settings.active ? "Active mode: read/grep/find/ls and safe bash outputs were compacted in context." : "Read-only: no outputs were rewritten.");
-      lines.push("Token estimates use chars/4.");
-
-      report(ctx, "Token Savings (RTK-style)", lines);
+      report(ctx, "Token Savings (RTK-style)", formatReport(summary, settings.active));
     },
   });
 }

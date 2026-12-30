@@ -33,7 +33,10 @@ Personal pi coding-agent extensions.
 - `extensions/lib/compaction-policy.ts` — pure policy for what token-saver does
   with a result: `estimateCompressedChars` (report-mode estimate, gated by the
   kind's `minChars`) and `compactToolResult` (the ACTIVE-mode rewrite
-decision). The extension holds no compaction policy of its own.
+  decision). The extension holds no compaction policy of its own.
+- `extensions/lib/savings-ledger.ts` — pure savings accounting
+  (`SavingsLedger.observe`/`summary`) plus `formatReport`/`formatFooter`
+  rendering for `/tk-save` and the status bar.
 - `extensions/lib/tool-events.ts` — Tool Result Intake: `classifyResult` is the
   single interface both extensions use to read a `tool_result` event (tool,
   normalized args, command, text, token estimate).

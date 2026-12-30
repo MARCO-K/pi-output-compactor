@@ -29,9 +29,13 @@ these terms; add new terms here as they crystallize.
   errors, never targeted reads, never outputs the compaction helpers deem too
   small). The extension holds no policy of its own.
 
-- **Savings Accounting** — `token-saver-report.ts`. Two modes: **report mode**
-  measures output and estimates **potential savings**; **ACTIVE mode** rewrites
-  output and reports **actual savings**. Estimates use chars/4.
+- **Savings Accounting** — `lib/savings-ledger.ts`. A pure `SavingsLedger`
+  observes one entry per tool result and keeps per-command aggregates and
+  totals; `formatReport`/`formatFooter` render the `/tk-save` lines and the
+  status-bar footer. Two modes: **report mode** measures output and estimates
+  **potential savings**; **ACTIVE mode** rewrites output and reports **actual
+  savings**. Estimates use chars/4. The extension holds no accounting of its
+  own.
 
 - **Compaction Handoff** — `lib/compaction-registry.ts`. toolCallId-keyed
   handoff so the logger records original output sizes when token-saver rewrites
