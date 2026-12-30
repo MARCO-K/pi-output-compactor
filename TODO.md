@@ -27,6 +27,23 @@ so future reviews don't re-suggest them without new evidence.
 
 ## Worth exploring
 
+- [ ] **Recoverable elision — offload compacted output to a file** (surveyed
+  2026-12-30: Chisle's compressor "saves the full output to a file"; tameru's
+  "recoverable originals"; sqz's escape hatch). Today, elided lines are gone
+  from the model's point of view. On compaction, write the original text to a
+  session-scoped cache (capped, rotated like the tool log) and append a
+  one-line pointer — every compaction becomes reversible.
+- [ ] **Session dedup references** (sqz: "up to 92% on output the model
+  already has", session-scoped cache that never pretends to span sessions).
+  Exact-hash duplicates of tool output within a session → short reference +
+  recovery hint ("identical to an earlier result; re-read/re-run if needed").
+  Attacks the re-read waste our own log flags most (73 entries). Escape hatch
+  needs no extra tool — content stays reproducible from disk/command. New
+  `lib/session-dedup.ts` (node:crypto sha256).
+- [ ] **ANSI stripping in ACTIVE mode** (pi-rtk-optimizer + Chisle — two
+  independent sources). Color codes inflate char/token counts and break line
+  templates. Strip as a compaction step (ACTIVE only; report mode stays
+  read-only).
 - [ ] **Candidate kinds and behaviours from the peer comparison** — *closed
   for now (2026-12-30)*: needs real output samples to tune, so no blind
   implementation. Re-open by running `git commit`/`eslint`/`kubectl`/colored
@@ -88,6 +105,21 @@ so future reviews don't re-suggest them without new evidence.
   Non-deterministic, model downloads, heavy deps — compaction must stay
   deterministic, fast, and dependency-free. Clustering (done) is the ceiling
   of what we port from that world.
+- **Query-aware extraction stays out** (tameru: "an extract chosen against
+  your question"). Considered 2026-12-30: `tool_result` events carry no task
+  query and pi's API exposes no conversation context to select against. Our
+  fail-open design (compaction returns null when unsure) already converges
+  with tameru's "hand back the original when unsure".
+- **Safety carve-outs already converge** (sqz passes source code through
+  unchanged, preserves stack traces). `compactTestOutput` keeps failures and
+  `preserveErrorTail` keeps error tails. "Source unchanged" is a philosophy
+  difference; our read compaction stays (validated in real use).
+- **Other-layer projects noted, not adopted**: Chisle's terse-prose/YAGNI
+  axes are output-side (different module); governor is quota/session
+  management; sdl-mcp is a structured symbol-graph layer (complementary, not
+  a mechanism to borrow). Chisle's benchmark (28% of raw output across 37
+  commands, 73% task cost, accuracy held) externally validates the
+  output-compaction approach.
 - **tree-sitter stays out (for now).** Evaluated 2026-12-30: the real gaps
   (env-var prefixes, `sudo -u`, `git -C <dir>`, `git --no-pager`) are fixed
   with targeted normalization in `classifySegment`; subshells (`(rg foo)`)
