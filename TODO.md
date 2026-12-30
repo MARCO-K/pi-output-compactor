@@ -22,37 +22,59 @@ so future reviews don't re-suggest them without new evidence.
 
 ## Worth exploring
 
-- [ ] **Built-in ratios placement.** `BUILTIN_RATIOS` (read/grep/find/ls
-  estimation ratios) now lives in `lib/compaction-policy.ts`. Consider moving
-  them into the command taxonomy's orbit (a sibling `TOOL_ESTIMATION_RULES`
-  map) so *all* estimation metadata has one home — or decide the policy module
-  is the right home and close this item.
-- [ ] **Kind-based report keying.** `commandKey` still derives report rows
-  (`"git status"`) from raw tokens while compaction reasons about kinds, so
-  `rg` and `ripgrep` split rows that the taxonomy treats as one kind. A
-  kind-based key would align the report with the taxonomy; trade-off is
-  coarser grouping. Only do this if the mismatch actually bites.
-- [ ] **`report()` has no tests.** `lib/report.ts` is trivial but untested; a
-  fake-ctx test would cover the notify/stderr branches if it ever grows logic.
+- [ ] **Candidate kinds and behaviours from the peer comparison** (surveyed
+  2026-12-30: `rtk-ai/rtk` README, `MasuRii/pi-rtk-optimizer` README):
+  - `git add/commit/push/pull` → rtk replaces the progress output with a
+    confirmation line. We classify them (`git-mutating`) and estimate savings
+    but never compact. Candidate: head/tail or confirmation-only compaction.
+  - `eslint` / `cargo clippy` → rtk groups findings by rule and file. Our
+    test-runner regex covers `ruff check` but not these. Candidate: a
+    `lint` kind with rule-grouped compaction (needs real output samples).
+  - `kubectl` / `docker ps` → rtk keeps essential fields only. We estimate
+    `docker-ps` but have no `kubectl` kind at all.
+  - **ANSI stripping** → pi-rtk-optimizer strips terminal color codes before
+    measuring/compacting. We don't: ANSI codes inflate char counts and can
+    break line templates. Candidate: strip in Tool Result Intake (careful:
+    changes what the model sees — needs its own mode decision).
+  - rtk also collapses passing tests to a count; our run-clustering covers the
+    common shape already.
 - [ ] **Exact token counting (`js-tiktoken`).** Python's `tiktoken`/`js-tiktoken`
   give exact BPE counts, but only for OpenAI models; pi is multi-provider, so
   chars/4 stays the honest default. Revisit only if OpenAI-family providers
   dominate usage and the estimate error becomes visible.
-- [ ] **logreduce-style event clustering for test/log output.** Python's
-  `logreduce` clusters repeated log lines and keeps outliers. Our
-  `compactTestOutput` keeps failures + summary, but hundreds of near-identical
-  "✓ passed" lines still cost tokens; clustering could compress them harder.
-  An idea to port, not a dependency (pure TS, no model).
-- [ ] **Compare against the ecosystem peers.** `rtk-ai/rtk` (the reference our
-  "RTK-style" comment names), `MasuRii/pi-rtk-optimizer` (★301, same Pi
-  harness), `yvgude/lean-ctx` (tool-level context runtime),
-  `chopratejas/headroom` (wire-level proxy). Diff their dispatch rules against
-  our taxonomy; pi-rtk-optimizer is the closest peer and a possible upstream.
-  Rejected as fits: `llmlingua`/`sumy` (model-based, non-deterministic, heavy
-  deps — our compaction must stay deterministic and dependency-free).
+- [x] **`report()` tests** (done 2026-12-30): `tests/report.test.ts` covers the
+  notify branch (message + level) and the stderr fallback, including a missing
+  `hasUI` flag.
+- [x] **logreduce-style event clustering** (done 2026-12-30): `renderSelectedLines`
+  now collapses runs of ≥5 consecutive same-template lines (digits normalized)
+  into the first line + a count note. A 302-line test-runner output compresses
+  to 8 lines. Ported as an idea, no dependency.
+- [x] **Peer comparison** (done 2026-12-30): rtk is a command *rewriter* with a
+  bash compressor layer; our approach (output compaction, no command rewriting)
+  stays. pi-rtk-optimizer delegates all rewrite policy to the `rtk` binary —
+  the opposite of our taxonomy's single-source design, but same instinct.
+  Concrete gaps landed in the candidate-kinds item above. lean-ctx/headroom
+  are different middleware layers (tool-level runtime / wire proxy) — nothing
+  to incorporate.
 
 ## Leave alone (decided, with reasons)
 
+- **Built-in ratios stay in `lib/compaction-policy.ts`.** Decided
+  2026-12-30: single-consumer data lives with its consumer. The bash rules sit
+  in the taxonomy because their *classification* is shared with compaction,
+  waste detection, and keying; `BUILTIN_RATIOS` feed only
+  `estimateCompressedChars`, so they sit beside it. Moving them into the
+  taxonomy would widen its interface without adding a consumer.
+- **Report keying stays token-based (`commandKey`), not kind-based.** Decided
+  2026-12-30: report rows are a human-facing view. The `rg`/`grep` split is
+  useful attribution, and the est-vs-actual gap rows (e.g. `rg x2 (0
+  compacted)`) are informative rather than confusing — real `/tk-save` output
+  showed no confusion. Kind names would also read worse (`tail` would show as
+  `cat`). Revisit only if rows ever mislead.
+- **Model-based summarization stays out** (`llmlingua`, `sumy`, similar).
+  Non-deterministic, model downloads, heavy deps — compaction must stay
+  deterministic, fast, and dependency-free. Clustering (done) is the ceiling
+  of what we port from that world.
 - **Compaction-registry handoff** stays implicit (globalThis symbol, 5-min
   TTL, take-once). It is ordering-sensitive, but it is the only sane seam
   between two independently-loaded extensions, it is tested, and any

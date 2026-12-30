@@ -238,15 +238,45 @@ export function compactHeadTail(text: string, headLines: number, tailLines: numb
   ].join("\n");
 }
 
+// Collapse runs of at least MIN_CLUSTER consecutive same-template lines into
+// the first line plus a count note (logreduce-style event clustering: hundreds
+// of near-identical "✓ test case N passed" lines cost tokens without saying
+// anything new).
+const MIN_CLUSTER = 5;
+
+function templateOf(line: string): string {
+  return line.replace(/\d+/g, "#").replace(/\s+/g, " ").trim().slice(0, 50);
+}
+
 function renderSelectedLines(lines: string[], indices: number[], note: string): string {
   const sorted = [...new Set(indices)].sort((a, b) => a - b);
   const out: string[] = [note];
   let prev = -1;
+  let run: number[] = [];
+
+  const flushRun = () => {
+    if (run.length === 0) return;
+    if (run.length >= MIN_CLUSTER) {
+      out.push(lines[run[0]]);
+      out.push(`# ... ${run.length - 1} similar lines omitted (${run.length}x "${templateOf(lines[run[0]])}")`);
+    } else {
+      for (const i of run) out.push(lines[i]);
+    }
+    run = [];
+  };
+
   for (const idx of sorted) {
-    if (idx > prev + 1) out.push(`# ... ${idx - prev - 1} lines omitted ...`);
-    out.push(lines[idx]);
+    if (idx > prev + 1) {
+      flushRun();
+      out.push(`# ... ${idx - prev - 1} lines omitted ...`);
+    }
     prev = idx;
+    if (run.length > 0 && templateOf(lines[idx]) !== templateOf(lines[run[run.length - 1]])) {
+      flushRun();
+    }
+    run.push(idx);
   }
+  flushRun();
   if (prev < lines.length - 1) out.push(`# ... ${lines.length - 1 - prev} lines omitted ...`);
   return out.join("\n");
 }

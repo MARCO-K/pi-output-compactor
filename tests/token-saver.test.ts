@@ -121,6 +121,36 @@ test("compactTestOutput keeps failures and summary", () => {
   assert.match(out, /lines omitted/);
 });
 
+test("compactTestOutput collapses runs of similar lines", () => {
+  const lines: string[] = [];
+  for (let i = 0; i < 300; i++) lines.push(`  ✓ test case ${i} passed`);
+  lines.push("  1 failing");
+  lines.push("  tests 300, pass 299, fail 1");
+  const out = compactTestOutput(lines.join("\n"));
+  assert.match(out, /similar lines omitted \(\d+x "/);
+  // Each collapsed run keeps only its first line (the maxLines cap can leave
+  // two runs); the count notes quote the template without digits.
+  const passLines = out.split("\n").filter((l) => /test case \d+ passed/.test(l)).length;
+  assert.ok(passLines <= 2, `expected collapsed runs, got ${passLines} pass lines`);
+  assert.ok(out.split("\n").length < 12, `expected heavy compression, got ${out.split("\n").length} lines`);
+  assert.match(out, /1 failing/);
+  assert.match(out, /tests 300, pass 299, fail 1/);
+});
+
+test("compactTestOutput leaves short runs alone", () => {
+  const lines = [
+    "  ✓ test case 1 passed",
+    "  ✓ test case 2 passed",
+    "  ✓ test case 3 passed",
+    "FAIL one",
+    "Tests: 1 failed, 3 passed",
+  ];
+  const out = compactTestOutput(lines.join("\n"));
+  assert.ok(!out.includes("similar lines omitted"));
+  assert.match(out, /✓ test case 1 passed/);
+  assert.match(out, /✓ test case 3 passed/);
+});
+
 test("compaction registry records and consumes by toolCallId", () => {
   recordCompaction({
     toolCallId: "call-1",
