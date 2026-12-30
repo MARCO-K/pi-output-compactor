@@ -1,7 +1,10 @@
 // compaction.ts
 //
 // Pure output-compaction helpers shared by token-saver-report.ts (and testable
-// without the pi runtime). No pi imports here.
+// without the pi runtime). No pi imports here. Command classification lives in
+// command-taxonomy.ts; this module applies compaction to classified kinds.
+
+import { classifyCommand } from "./command-taxonomy.ts";
 
 export const CHARS_PER_TOKEN = 4;
 
@@ -29,30 +32,6 @@ export const DEFAULT_THRESHOLDS: CompactionThresholds = {
 
 export function estimateTokens(chars: number): number {
   return Math.max(0, Math.round(chars / CHARS_PER_TOKEN));
-}
-
-/** Split a shell command into simple segments (rough, quote-unaware). */
-export function splitSegments(command: string): string[] {
-  return command
-    .split(/\s*(?:;|&&|\|\||\||\n)\s*/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-}
-
-/** Normalize a command into a stable report key (e.g. `rg`, `git status`). */
-export function commandKey(command: string, toolName?: string): string {
-  if (toolName && toolName !== "bash") return toolName;
-  const segments = splitSegments(command);
-  const primary =
-    segments.find((s) => !/^(cd|pushd|popd|export|set|source|\.|env)\b/.test(s)) ?? segments[0] ?? "";
-  if (!primary) return "bash";
-  const tokens = primary.replace(/^(?:sudo|command|time)\s+/, "").split(/\s+/).filter(Boolean);
-  if (tokens.length === 0) return "bash";
-  const first = tokens[0].split("/").pop() ?? tokens[0];
-  if (["git", "gh", "docker", "npm", "npx", "pnpm", "yarn", "bun", "systemctl", "pacman", "kubectl"].includes(first) && tokens[1]) {
-    return `${first} ${tokens[1]}`.slice(0, 30);
-  }
-  return first.slice(0, 30);
 }
 
 // ---------- read ----------
@@ -312,17 +291,9 @@ function preserveErrorTail(original: string, compacted: string): string {
 
 // ---------- bash ----------
 
-const TEST_COMMAND_RE =
-  /^(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test\b|npx\s+(?:mocha|jest|vitest)\b|node\s+--test\b|pytest\b|cargo\s+test\b|go\s+test\b|ruff\s+check\b|mocha\b|jest\b|vitest\b)/;
-
-function primarySegment(command: string): string {
-  const segments = splitSegments(command);
-  return segments.find((s) => !/^(cd|pushd|popd|export|set|source|\.|env)\b/.test(s)) ?? segments[0] ?? "";
-}
-
 // Safe subset of bash compaction: only commands whose output structure we
-// understand. Never touches errors or small outputs, and preserves trailing
-// error/exit lines.
+// understand (the command taxonomy decides which). Never touches errors or
+// small outputs, and preserves trailing error/exit lines.
 export function compactBash(
   command: string,
   text: string,
@@ -332,25 +303,33 @@ export function compactBash(
   if (isError) return null;
   if (text.length < 1200) return null; // ~300 tokens minimum
 
-  const primary = primarySegment(command).replace(/^(?:sudo|command|time)\s+/, "");
   let compacted: string | null = null;
 
-  if (/^(rg|ripgrep|grep|egrep|fgrep|ack|ag)\b/.test(primary)) {
-    compacted = compactGrep(text, thresholds.grepPerFile, thresholds.grepLineLen, thresholds.grepMaxFiles, thresholds.grepMaxTotal);
-  } else if (/^(find|fd)\b/.test(primary)) {
-    compacted = compactFind(text, thresholds.findListMax);
-  } else if (/^ls\b/.test(primary)) {
-    compacted = compactLs(text, thresholds.lsMax);
-  } else if (/^tree\b/.test(primary)) {
-    compacted = compactHeadTail(text, 60, 10, "tree");
-  } else if (/^git\s+status\b/.test(primary)) {
-    compacted = compactHeadTail(text, 60, 8, "git status");
-  } else if (/^git\s+(diff|show)\b/.test(primary)) {
-    compacted = compactHeadTail(text, 60, 20, "git diff");
-  } else if (/^git\s+log\b/.test(primary)) {
-    compacted = compactHeadTail(text, 30, 5, "git log");
-  } else if (TEST_COMMAND_RE.test(primary)) {
-    compacted = compactTestOutput(text);
+  switch (classifyCommand(command)) {
+    case "grep":
+      compacted = compactGrep(text, thresholds.grepPerFile, thresholds.grepLineLen, thresholds.grepMaxFiles, thresholds.grepMaxTotal);
+      break;
+    case "find":
+      compacted = compactFind(text, thresholds.findListMax);
+      break;
+    case "ls":
+      compacted = compactLs(text, thresholds.lsMax);
+      break;
+    case "tree":
+      compacted = compactHeadTail(text, 60, 10, "tree");
+      break;
+    case "git-status":
+      compacted = compactHeadTail(text, 60, 8, "git status");
+      break;
+    case "git-diff":
+      compacted = compactHeadTail(text, 60, 20, "git diff");
+      break;
+    case "git-log":
+      compacted = compactHeadTail(text, 30, 5, "git log");
+      break;
+    case "test":
+      compacted = compactTestOutput(text);
+      break;
   }
 
   if (!compacted || compacted.length >= text.length) return null;

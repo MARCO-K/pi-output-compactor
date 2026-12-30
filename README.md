@@ -19,13 +19,37 @@ Personal pi coding-agent extensions.
     common test runners.
   - Skips error results, targeted reads (`offset`/`limit`), and small outputs.
   - `/tk-save` reports actual saved tokens in ACTIVE mode and potential
-    (heuristic) savings in report mode.
+    (heuristic) savings in report mode. The estimate skips outputs below the
+    kind's `minChars` (tiny outputs get no potential-savings figure).
 
 ## Shared modules
 
 - `extensions/lib/compaction.ts` — pure compaction helpers + thresholds.
+- `extensions/lib/command-taxonomy.ts` — the one place that answers "what kind
+  of command is this?" (kinds, savings-estimate rules, broad-scan detection,
+  report keys). Consumed by compaction, the savings estimate, and waste
+  detection so they cannot drift. Segment splitting is quote-aware via
+  `shell-quote` (separators inside quotes stay inside words).
+- `extensions/lib/compaction-policy.ts` — pure policy for what token-saver does
+  with a result: `estimateCompressedChars` (report-mode estimate, gated by the
+  kind's `minChars`) and `compactToolResult` (the ACTIVE-mode rewrite
+decision). The extension holds no compaction policy of its own.
+- `extensions/lib/tool-events.ts` — Tool Result Intake: `classifyResult` is the
+  single interface both extensions use to read a `tool_result` event (tool,
+  normalized args, command, text, token estimate).
+- `extensions/lib/settings.ts` — pure settings resolve (env > persisted >
+  defaults) plus thin disk adapters for the settings file.
+- `extensions/lib/tool-log.ts` — tool-log record shape, parsing, aggregation,
+  and waste detection. Pure: callers own the file and session counters.
+- `extensions/lib/report.ts` — shared report helper: multi-line notification
+  with a stderr fallback, used by the report commands of both extensions.
 - `extensions/lib/compaction-registry.ts` — toolCallId handoff so tool-logger
   records original sizes when token-saver rewrites content.
+
+## Dependencies
+
+- `shell-quote` — quote-aware parsing of shell commands for the taxonomy's
+  segment splitting. The only runtime dependency.
 
 ## Tests
 
@@ -34,6 +58,10 @@ npm test
 ```
 
 ## Install
+
+```sh
+cd ~/Projects/pi-agent-config && npm install
+```
 
 Symlink the extensions into pi's auto-loaded extensions directory (relative
 imports resolve against the repo path):

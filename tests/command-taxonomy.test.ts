@@ -1,0 +1,83 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  ESTIMATION_RULES,
+  classifyCommand,
+  classifySegment,
+  commandKey,
+  isBroadScan,
+  splitSegments,
+} from "../extensions/lib/command-taxonomy.ts";
+
+test("classifySegment recognizes the compactable kinds", () => {
+  assert.equal(classifySegment("rg -n foo src"), "grep");
+  assert.equal(classifySegment("ripgrep foo"), "grep");
+  assert.equal(classifySegment("egrep foo"), "grep");
+  assert.equal(classifySegment("find . -name x"), "find");
+  assert.equal(classifySegment("fd x"), "find");
+  assert.equal(classifySegment("ls -la"), "ls");
+  assert.equal(classifySegment("tree"), "tree");
+  assert.equal(classifySegment("cat file"), "cat");
+  assert.equal(classifySegment("git status --short"), "git-status");
+  assert.equal(classifySegment("git diff HEAD"), "git-diff");
+  assert.equal(classifySegment("git show abc"), "git-diff");
+  assert.equal(classifySegment("git log"), "git-log");
+  assert.equal(classifySegment("git add ."), "git-mutating");
+  assert.equal(classifySegment("pytest"), "test");
+  assert.equal(classifySegment("npm test"), "test");
+  assert.equal(classifySegment("npx mocha tests"), "test");
+  assert.equal(classifySegment("docker ps"), "docker-ps");
+  assert.equal(classifySegment("echo hi"), "other");
+});
+
+test("classifySegment strips sudo/command/time prefixes", () => {
+  assert.equal(classifySegment("sudo rg foo"), "grep");
+  assert.equal(classifySegment("time git status"), "git-status");
+});
+
+test("classifyCommand uses the primary segment", () => {
+  assert.equal(classifyCommand("cd /tmp && git status"), "git-status");
+  assert.equal(classifyCommand("export FOO=1; rg foo"), "grep");
+});
+
+test("every compactable kind carries an estimation rule", () => {
+  for (const kind of ["grep", "find", "ls", "tree", "cat", "git-status", "git-diff", "git-log", "git-mutating", "test", "docker-ps"] as const) {
+    const rule = ESTIMATION_RULES[kind];
+    assert.ok(rule, `missing estimation rule for ${kind}`);
+    assert.ok(rule!.ratio > 0 && rule!.ratio < 1);
+    assert.ok(rule!.minChars > 0);
+  }
+});
+
+test("isBroadScan flags recursive root scans only", () => {
+  assert.ok(isBroadScan("find / -name x"));
+  assert.ok(isBroadScan("ls -R /usr"));
+  assert.ok(isBroadScan("find . -name '*.ts'"));
+  assert.equal(isBroadScan("find . -name x"), false);
+  assert.equal(isBroadScan("ls src"), false);
+});
+
+test("commandKey normalizes cd prefixes and multi-word tools", () => {
+  assert.equal(commandKey("cd /tmp && rg foo", "bash"), "rg");
+  assert.equal(commandKey("git status --short", "bash"), "git status");
+  assert.equal(commandKey("sudo find / -name x", "bash"), "find");
+  assert.equal(commandKey("", "read"), "read");
+});
+
+test("splitSegments splits on shell separators", () => {
+  assert.deepEqual(splitSegments("cd /tmp && rg foo | head"), ["cd /tmp", "rg foo", "head"]);
+});
+
+test("splitSegments respects quotes", () => {
+  assert.deepEqual(splitSegments('rg "foo;bar" src'), ["rg foo;bar src"]);
+  assert.deepEqual(splitSegments("git commit -m 'a && b' && git status"), [
+    "git commit -m a && b",
+    "git status",
+  ]);
+  assert.equal(classifyCommand("git commit -m 'fix: x | y'"), "git-mutating");
+});
+
+test("splitSegments splits newlines outside quotes only", () => {
+  assert.deepEqual(splitSegments("cd /tmp\nrg foo"), ["cd /tmp", "rg foo"]);
+  assert.deepEqual(splitSegments("rg 'multi\nline' src"), ["rg multi\nline src"]);
+});

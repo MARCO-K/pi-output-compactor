@@ -7,7 +7,6 @@ import {
   compactLs,
   compactRead,
   compactTestOutput,
-  commandKey,
   estimateTokens,
 } from "../extensions/lib/compaction.ts";
 import { recordCompaction, takeCompaction } from "../extensions/lib/compaction-registry.ts";
@@ -120,13 +119,6 @@ test("compactTestOutput keeps failures and summary", () => {
   assert.match(out, /FAIL src\/foo\.test\.ts/);
   assert.match(out, /Tests: 1 failed, 9 passed/);
   assert.match(out, /lines omitted/);
-});
-
-test("commandKey normalizes cd prefixes and multi-word tools", () => {
-  assert.equal(commandKey("cd /tmp && rg foo", "bash"), "rg");
-  assert.equal(commandKey("git status --short", "bash"), "git status");
-  assert.equal(commandKey("sudo find / -name x", "bash"), "find");
-  assert.equal(commandKey("", "read"), "read");
 });
 
 test("compaction registry records and consumes by toolCallId", () => {

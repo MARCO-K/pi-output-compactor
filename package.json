@@ -4,5 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "shell-quote": "^1.12.1"
   }
 }
