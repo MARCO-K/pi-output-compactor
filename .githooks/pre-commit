@@ -1,7 +1,8 @@
 #!/bin/sh
 # Pre-commit: run the test suite; abort the commit on failure.
 # Enable with: git config core.hooksPath .githooks
-if ! npm test --silent >/dev/null 2>&1; then
-  echo "pre-commit: npm test failed — commit aborted (run npm test for details)." >&2
+if ! output=$(npm test 2>&1); then
+  echo "pre-commit: npm test failed — commit aborted." >&2
+  echo "$output" | tail -25 >&2
   exit 1
 fi
