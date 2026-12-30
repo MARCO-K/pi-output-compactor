@@ -62,13 +62,17 @@ test("classifyCommand uses the primary segment", () => {
   assert.equal(classifyCommand("export FOO=1; rg foo"), "grep");
 });
 
-test("every compactable kind carries an estimation rule", () => {
-  for (const kind of ["grep", "find", "ls", "tree", "cat", "git-status", "git-diff", "git-log", "git-mutating", "test", "docker-ps"] as const) {
+test("every compactable kind carries an estimation rule — and only those", () => {
+  for (const kind of ["grep", "find", "ls", "tree", "git-status", "git-diff", "git-log", "test"] as const) {
     const rule = ESTIMATION_RULES[kind];
     assert.ok(rule, `missing estimation rule for ${kind}`);
     assert.ok(rule!.ratio > 0 && rule!.ratio < 1);
-    assert.ok(rule!.minChars > 0);
   }
+  // Kinds compaction never touches carry no rule: the estimate must not
+  // promise savings for them.
+  assert.equal(ESTIMATION_RULES["cat"], undefined);
+  assert.equal(ESTIMATION_RULES["git-mutating"], undefined);
+  assert.equal(ESTIMATION_RULES["docker-ps"], undefined);
 });
 
 test("isBroadScan flags recursive root scans only", () => {

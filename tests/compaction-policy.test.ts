@@ -25,13 +25,19 @@ function readEvent(text: string, input: Record<string, unknown> = {}) {
 
 // ---- estimateCompressedChars: minChars gating ----
 
-test("estimate skips outputs below the kind's minChars", () => {
-  const small = estimateCompressedChars("git status", 50, "bash"); // git-status minChars 60
-  assert.equal(small, null);
-  const justAbove = estimateCompressedChars("git log", 50, "bash"); // git-log minChars 40
-  assert.ok(justAbove !== null);
+test("estimate skips outputs below the compaction floor", () => {
+  // The compactor refuses bash outputs under BASH_MIN_COMPACT_CHARS; the
+  // estimate must not promise savings there.
+  assert.equal(estimateCompressedChars("git status", 1199, "bash"), null);
+  assert.equal(estimateCompressedChars("git log", 50, "bash"), null);
   const big = estimateCompressedChars("git status", 4000, "bash");
   assert.ok(big !== null && big < 4000);
+});
+
+test("estimate ignores kinds compaction never touches", () => {
+  assert.equal(estimateCompressedChars("cat notes.txt", 5000, "bash"), null);
+  assert.equal(estimateCompressedChars("docker ps", 5000, "bash"), null);
+  assert.equal(estimateCompressedChars("git commit -m x", 5000, "bash"), null);
 });
 
 test("estimate returns null for unmatched commands and unknown builtins", () => {
@@ -46,9 +52,9 @@ test("estimate gates small built-in outputs at their minChars", () => {
 
 test("estimate averages ratios across segments", () => {
   // git-status (ratio 0.08) + unmatched segment (ratio 1.0) → avg 0.54
-  const est = estimateCompressedChars("git status && echo done", 1000, "bash");
+  const est = estimateCompressedChars("git status && echo done", 5000, "bash");
   assert.ok(est !== null);
-  assert.ok(Math.abs(est! - 540) < 1, `expected ~540, got ${est}`);
+  assert.ok(Math.abs(est! - 2700) < 1, `expected ~2700, got ${est}`);
 });
 
 // ---- compactToolResult: the ACTIVE-mode decision ----

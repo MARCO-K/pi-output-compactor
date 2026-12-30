@@ -27,6 +27,11 @@ so future reviews don't re-suggest them without new evidence.
 
 ## Worth exploring
 
+- [ ] **Built-in estimate alignment.** `BUILTIN_RATIOS` gates `read` at 120
+  chars, but `compactRead` only compacts files over ~58 lines (~2.3KB): small
+  reads get an optimistic potential. Aligning needs line counts in the
+  estimate (pass them through) or accepting the optimism. The bash side
+  aligned 2026-12-30 (compaction-floor + compactable-kind gating).
 - [x] **Recoverable elision — offload compacted output to a file** (done
   2026-12-30): `lib/output-cache.ts` preserves the original of every
   compaction in `~/.pi/agent/tool-output-cache` (20MB cap, oldest-first

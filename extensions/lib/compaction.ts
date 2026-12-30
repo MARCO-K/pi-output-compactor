@@ -4,7 +4,7 @@
 // without the pi runtime). No pi imports here. Command classification lives in
 // command-taxonomy.ts; this module applies compaction to classified kinds.
 
-import { classifyCommand } from "./command-taxonomy.ts";
+import { classifyCommand, type CommandKind } from "./command-taxonomy.ts";
 
 export const CHARS_PER_TOKEN = 4;
 
@@ -333,6 +333,26 @@ function preserveErrorTail(original: string, compacted: string): string {
 // Safe subset of bash compaction: only commands whose output structure we
 // understand (the command taxonomy decides which). Never touches errors or
 // small outputs, and preserves trailing error/exit lines.
+
+/** Outputs below this are never compacted (~300 tokens): headers and indents
+ * would make the "compacted" version longer than the original. The savings
+ * estimate honors the same floor — it never promises what we would refuse. */
+export const BASH_MIN_COMPACT_CHARS = 1200;
+
+/** Kinds compactBash actually compacts. The savings estimate must not promise
+ * savings for kinds outside this set. Keep in sync with the switch below
+ * (tested in tests/token-saver.test.ts). */
+export const COMPACTABLE_BASH_KINDS: ReadonlySet<CommandKind> = new Set([
+  "grep",
+  "find",
+  "ls",
+  "tree",
+  "git-status",
+  "git-diff",
+  "git-log",
+  "test",
+]);
+
 export function compactBash(
   command: string,
   text: string,
@@ -340,7 +360,7 @@ export function compactBash(
   thresholds: CompactionThresholds = DEFAULT_THRESHOLDS,
 ): string | null {
   if (isError) return null;
-  if (text.length < 1200) return null; // ~300 tokens minimum
+  if (text.length < BASH_MIN_COMPACT_CHARS) return null;
 
   let compacted: string | null = null;
 

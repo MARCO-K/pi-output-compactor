@@ -136,6 +136,8 @@ modules behind small interfaces, tested without pi:
 
 - Token estimates use **chars/4** — an approximation. Exact tokenizers are
   provider-specific; pi is multi-provider.
+- The potential estimate models compaction capability (compactable kinds,
+  size floors) — it never promises savings the compactor would refuse.
 - Savings are accounted **per call**. Per-call compression being real does not
   mean a run is cheaper — longer agent paths can outgrow the savings.
 - Cost figures are **attribution, not billing** (model cost metadata × output

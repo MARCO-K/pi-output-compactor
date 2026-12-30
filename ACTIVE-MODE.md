@@ -170,8 +170,16 @@ misbehaves.
 
 **Reversibility.** Compaction is the only stage that drops content — which is
 exactly why stage 4 exists. Read compaction additionally embeds recovery
- affordances in its output (exact omitted ranges with offset/limit hints; test
+affordances in its output (exact omitted ranges with offset/limit hints; test
 output keeps every failure line and the error tail via `preserveErrorTail`).
+
+**Estimate/compaction alignment.** The report-mode estimate models the
+compactor's actual capability: only kinds in `COMPACTABLE_BASH_KINDS`
+contribute ratios, and outputs below `BASH_MIN_COMPACT_CHARS` — the compactor's
+own floor — get no estimate at all. `potential` therefore never promises
+savings the compactor would refuse, which is what makes a session of small
+outputs read as `actual 0, potential 0` (truth) rather than `actual 0,
+potential 2,856` (misleading).
 
 ## Stage 4 — Recoverable elision (`lib/output-cache.ts`)
 

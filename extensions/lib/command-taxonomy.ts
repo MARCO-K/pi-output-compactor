@@ -178,23 +178,20 @@ export function classifyCommand(command: string): CommandKind {
 export interface KindRule {
   /** Fraction of output chars expected to survive compaction. */
   ratio: number;
-  /** Below this many output chars, estimation is skipped. */
-  minChars: number;
 }
 
-/** Per-kind savings estimate used by the report-mode estimate. */
+/** Per-kind savings estimate used by the report-mode estimate. Only kinds
+ * compaction actually handles carry a rule — the estimate must never promise
+ * savings for kinds the compactor would refuse (see COMPACTABLE_BASH_KINDS). */
 export const ESTIMATION_RULES: Partial<Record<CommandKind, KindRule>> = {
-  grep: { ratio: 0.25, minChars: 80 },
-  find: { ratio: 0.12, minChars: 80 },
-  ls: { ratio: 0.12, minChars: 80 },
-  tree: { ratio: 0.12, minChars: 80 },
-  cat: { ratio: 0.1, minChars: 120 },
-  "git-status": { ratio: 0.08, minChars: 60 },
-  "git-diff": { ratio: 0.3, minChars: 100 },
-  "git-log": { ratio: 0.15, minChars: 40 },
-  "git-mutating": { ratio: 0.05, minChars: 20 },
-  test: { ratio: 0.15, minChars: 80 },
-  "docker-ps": { ratio: 0.4, minChars: 60 },
+  grep: { ratio: 0.25 },
+  find: { ratio: 0.12 },
+  ls: { ratio: 0.12 },
+  tree: { ratio: 0.12 },
+  "git-status": { ratio: 0.08 },
+  "git-diff": { ratio: 0.3 },
+  "git-log": { ratio: 0.15 },
+  test: { ratio: 0.15 },
 };
 
 /** True when a segment is a broad recursive scan (find /, ls -R, find . -name "*"). */

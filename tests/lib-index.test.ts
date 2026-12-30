@@ -16,7 +16,7 @@ test("lib index re-exports the module surfaces", () => {
   // compaction policy
   assert.equal(typeof lib.compactToolResult, "function");
   assert.equal(typeof lib.tryCompactToolResult, "function");
-  assert.equal(lib.estimateCompressedChars("git status", 50, "bash"), null); // below minChars
+  assert.equal(lib.estimateCompressedChars("git status", 50, "bash"), null); // below the compaction floor
   // registry
   assert.equal(typeof lib.recordCompaction, "function");
   assert.equal(typeof lib.takeCompaction, "function");

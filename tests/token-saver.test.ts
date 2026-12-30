@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  COMPACTABLE_BASH_KINDS,
   compactBash,
   compactFind,
   compactGrep,
@@ -91,6 +92,28 @@ test("compactBash skips errors, small outputs, and unknown commands", () => {
   assert.equal(compactBash("rg foo", big, true), null);
   assert.equal(compactBash("rg foo", "short", false), null);
   assert.equal(compactBash("echo hi", big, false), null);
+});
+
+test("COMPACTABLE_BASH_KINDS mirrors compactBash's dispatch", () => {
+  const bigLines = Array.from({ length: 300 }, (_, i) => `line ${i} content`).join("\n");
+  const samples: Record<string, [string, string]> = {
+    grep: ["rg -n match src", Array.from({ length: 200 }, (_, i) => `src/a.ts:${i + 1}: ${"match ".repeat(20)}`).join("\n")],
+    find: ["find . -name x", Array.from({ length: 80 }, (_, i) => `src/dir${i % 4}/file${i}.ts`).join("\n")],
+    ls: ["ls -la", Array.from({ length: 100 }, (_, i) => `-rw-r--r-- 1 m m 10 Jan 1 f${i}`).join("\n")],
+    tree: ["tree", bigLines],
+    "git-status": ["git status", bigLines],
+    "git-diff": ["git diff", bigLines],
+    "git-log": ["git log", bigLines],
+    test: ["npm test", `${bigLines}\nFAIL x\nAssertionError: boom`],
+  };
+  for (const kind of COMPACTABLE_BASH_KINDS) {
+    const [cmd, text] = samples[kind];
+    assert.ok(compactBash(cmd, text, false) !== null, `kind ${kind} should compact`);
+  }
+  // Kinds outside the set are never compacted, whatever their size.
+  assert.equal(compactBash("cat notes.txt", bigLines, false), null);
+  assert.equal(compactBash("docker ps", bigLines, false), null);
+  assert.equal(compactBash("git commit -m x", bigLines, false), null);
 });
 
 test("compactBash handles test runner output", () => {

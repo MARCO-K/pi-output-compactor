@@ -6,6 +6,8 @@
 // the interface, not pi event fixtures.
 
 import {
+  BASH_MIN_COMPACT_CHARS,
+  COMPACTABLE_BASH_KINDS,
   compactBash,
   compactFind,
   compactGrep,
@@ -26,9 +28,11 @@ const BUILTIN_RATIOS: Record<string, { ratio: number; minChars: number }> = {
   ls: { ratio: 0.12, minChars: 80 },
 };
 
-// Report-mode estimate of compressed chars for a tool result. Returns null
-// when the output is too small to be worth estimating (below the kind's
-// minChars) or when no rule matches.
+// Report-mode estimate of compressed chars for a tool result. The estimate
+// models the compactor's actual capability: only kinds compaction handles
+// contribute ratios, and bash outputs below the compactor's own floor get no
+// estimate at all. `potential` therefore never promises savings the
+// compactor would refuse.
 export function estimateCompressedChars(command: string, outputChars: number, toolName?: string): number | null {
   if (toolName && toolName !== "bash") {
     const rule = BUILTIN_RATIOS[toolName];
@@ -40,19 +44,19 @@ export function estimateCompressedChars(command: string, outputChars: number, to
   if (segments.length === 0) return null;
   let keptFraction = 0;
   let matched = 0;
-  let minFloor = 0;
   for (const seg of segments) {
-    const rule = ESTIMATION_RULES[classifySegment(seg)];
+    const kind = classifySegment(seg);
+    const rule = COMPACTABLE_BASH_KINDS.has(kind) ? ESTIMATION_RULES[kind] : undefined;
     if (rule) {
       keptFraction += rule.ratio;
       matched += 1;
-      minFloor = Math.max(minFloor, rule.minChars);
     } else {
       keptFraction += 1;
     }
   }
   if (matched === 0) return null;
-  if (outputChars < minFloor) return null;
+  // Below the compactor's floor, nothing would be compacted: no potential.
+  if (outputChars < BASH_MIN_COMPACT_CHARS) return null;
   const avgRatio = keptFraction / segments.length;
   const floor = Math.max(20, outputChars * 0.05);
   return Math.max(floor, outputChars * avgRatio);
