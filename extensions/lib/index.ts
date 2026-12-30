@@ -1,5 +1,5 @@
 // lib/index.ts — the public surface of the shared modules, bundled into
-// dist/pi-agent-config-lib.js for other environments and projects.
+// dist/pi-output-compactor-lib.js for other environments and projects.
 // Everything here is pure (no pi runtime); consumers get one import.
 
 export * from "./compaction.ts";

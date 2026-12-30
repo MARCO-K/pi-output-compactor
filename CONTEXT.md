@@ -1,6 +1,6 @@
 # CONTEXT.md
 
-Domain vocabulary for pi-agent-config. New modules and renames should use
+Domain vocabulary for pi-output-compactor. New modules and renames should use
 these terms; add new terms here as they crystallize.
 
 ## Terms

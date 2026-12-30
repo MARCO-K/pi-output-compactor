@@ -1,107 +1,144 @@
-# pi-agent-config
+# pi-output-compactor
 
-Personal pi coding-agent extensions.
+Token-saving extensions for the [pi coding agent](https://www.npmjs.com/package/@earendil-works/pi-coding-agent):
+compact noisy tool output **before it enters context**, and log, cost, and
+waste-audit what remains.
 
-## Extensions
+Two extensions, seven commands, one runtime dependency (`shell-quote`).
 
-- `extensions/tool-logger.ts` — logs tool-call output size/tokens/cost to
-  `~/.pi/agent/tool-log.jsonl`, shows the active model in the status bar, and
-  provides `/tk-log`, `/tk-waste`, and `/tk-cost`. In token-saver ACTIVE mode it
-  still records original output sizes (via `lib/compaction-registry.ts`) plus
-  `compactedTokens`. The log rotates past 5MB into one backup generation
-  (`tool-log.1.jsonl`); report commands read the current file only.
-- `extensions/token-saver-report.ts` — measures and (optionally) compacts tool
-  output before it enters context. Provides `/tk-save`, `/tk-mode [on|off]`,
-  `/tk-status`, and `/tk-set <KEY> <value>`. Settings persist to
-  `~/.pi/agent/token-saver-settings.json`; env vars (`TK_ACTIVE`, `TK_*`) take
-  precedence.
-  - ACTIVE mode compacts `read`/`grep`/`find`/`ls` plus a safe bash subset:
-    `rg`/`grep`, `find`/`fd`, `ls`/`tree`, `git status|diff|show|log`, and
-    common test runners.
-  - Skips error results, targeted reads (`offset`/`limit`), and small outputs.
-  - `/tk-save` reports actual saved tokens in ACTIVE mode and potential
-    (heuristic) savings in report mode. The estimate skips outputs below the
-    kind's `minChars` (tiny outputs get no potential-savings figure).
+## What it does
 
-## Shared modules
+**token-saver** measures every `read`/`grep`/`find`/`ls`/`bash` tool result and
+can rewrite it in ACTIVE mode:
 
-- `extensions/lib/compaction.ts` — pure compaction helpers + thresholds.
-- `extensions/lib/command-taxonomy.ts` — the one place that answers "what kind
-  of command is this?" (kinds, savings-estimate rules, broad-scan detection,
-  report keys). Consumed by compaction, the savings estimate, and waste
-  detection so they cannot drift. Segment splitting is quote-aware via
-  `shell-quote` (separators inside quotes stay inside words).
-- `extensions/lib/compaction-policy.ts` — pure policy for what token-saver does
-  with a result: `estimateCompressedChars` (report-mode estimate, gated by the
-  kind's `minChars`) and `compactToolResult` (the ACTIVE-mode rewrite
-  decision). The extension holds no compaction policy of its own.
-- `extensions/lib/savings-ledger.ts` — pure savings accounting
-  (`SavingsLedger.observe`/`summary`) plus `formatReport`/`formatFooter`
-  rendering for `/tk-save` and the status bar.
-- `extensions/lib/tool-events.ts` — Tool Result Intake: `classifyResult` is the
-  single interface both extensions use to read a `tool_result` event (tool,
-  normalized args, command, text, token estimate).
-- `extensions/lib/settings.ts` — pure settings resolve (env > persisted >
-  defaults) plus thin disk adapters for the settings file.
-- `extensions/lib/tool-log.ts` — tool-log record shape, parsing, aggregation,
-  and waste detection. Pure: callers own the file and session counters.
-- `extensions/lib/report.ts` — shared report helper: multi-line notification
-  with a stderr fallback, used by the report commands of both extensions.
-- `extensions/lib/compaction-registry.ts` — toolCallId handoff so tool-logger
-  records original sizes when token-saver rewrites content.
+- **Report mode** (default, read-only): measures output and estimates what an
+  RTK-style compaction *could* save.
+- **ACTIVE mode**: rewrites safe outputs before they reach the model —
+  grouped/trimmed grep matches, head+signature reads, directory-grouped find
+  results, capped ls listings, head/tail git output, failure-preserving test
+  output. Never touches errors, targeted reads (`offset`/`limit`), or outputs
+  too small to be worth compacting.
 
-## Dependencies
+**tool-logger** appends every tool call to `~/.pi/agent/tool-log.jsonl`
+(size, estimated tokens, estimated cost, active model, waste flags) and
+provides the audit commands. In ACTIVE mode it still records the *original*
+output size, so waste detection and cost accounting reflect what the tool
+produced, not what the model saw.
 
-- `shell-quote` — quote-aware parsing of shell commands for the taxonomy's
-  segment splitting. The only runtime dependency.
+## Commands
 
-## Tests
+| Command | Extension | What it does |
+|---|---|---|
+| `/tk-save` | token-saver | Savings report: actual (ACTIVE) and potential (estimated), per command |
+| `/tk-mode [on\|off]` | token-saver | Show or toggle ACTIVE mode (persisted) |
+| `/tk-status` | token-saver | Show active thresholds and settings path |
+| `/tk-set <KEY> <value>` | token-saver | Change a threshold or `TK_ACTIVE` at runtime (persisted) |
+| `/tk-log` | tool-logger | Show the tool-log path |
+| `/tk-waste` | tool-logger | Waste-flagged calls: re-reads, broad scans, unfiltered `gh --json`, large output |
+| `/tk-cost` | tool-logger | Aggregate cost/tokens by model and tool |
 
-```sh
-npm test
-```
+## Configuration
+
+Settings resolve with fixed precedence: **env vars > persisted file >
+defaults**. The persisted file is `~/.pi/agent/token-saver-settings.json`
+(written by `/tk-mode` and `/tk-set`).
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `TK_ACTIVE` | off | `1`/`true`/`on` enables ACTIVE mode |
+| `TK_READ_HEAD` | 50 | Head lines kept per read |
+| `TK_READ_SIG` | 60 | Signature lines kept per read |
+| `TK_GREP_PER_FILE` | 15 | Matches kept per file |
+| `TK_GREP_LINE_LEN` | 160 | Max match line length |
+| `TK_GREP_MAX_FILES` | 20 | Max files shown |
+| `TK_GREP_MAX_TOTAL` | 100 | Max total matches |
+| `TK_LS_MAX` | 40 | Entries kept per ls |
+| `TK_FIND_LIST_MAX` | 50 | Paths kept before find grouping |
 
 ## Install
 
-```sh
-cd ~/Projects/pi-agent-config && npm install
-git config core.hooksPath .githooks   # pre-commit runs the test suite
-```
+### Bundled (recommended — no repo or node_modules needed at runtime)
 
-Symlink the extensions into pi's auto-loaded extensions directory (relative
-imports resolve against the repo path):
+pi loads `*.js` from its extensions directory, so two files are enough:
 
 ```sh
-ln -sfn ~/Projects/pi-agent-config/extensions/tool-logger.ts \
-  ~/.pi/agent/extensions/tool-logger.ts
-ln -sfn ~/Projects/pi-agent-config/extensions/token-saver-report.ts \
-  ~/.pi/agent/extensions/token-saver-report.ts
-```
-
-Then run `/reload` in pi.
-
-## Bundling for other environments
-
-The `dist/` bundles are self-contained (`shell-quote` inlined, no external
-imports), so other pi installs need no repo and no `node_modules`:
-
-```sh
-npm run bundle                      # build dist/
+git clone https://github.com/MARCO-K/pi-output-compactor && cd pi-output-compactor
+npm install
+npm run bundle
 npm run install-extensions          # -> ~/.pi/agent/extensions
+```
+
+Then run `/reload` in pi. To install into another pi directory:
+
+```sh
 node scripts/install-extensions.mjs /path/to/other/.pi/agent/extensions
 ```
 
-pi loads `*.js` from its extensions directory, so copying `dist/tool-logger.js`
-and `dist/token-saver-report.js` is also enough by hand. The install script
-skips a bundle when a same-named `.ts` source already sits in the target
-(source mode and bundles would both load and double every tool result).
+The install script skips a bundle when a same-named `.ts` source already sits
+in the target — source mode and bundles would both load and double every tool
+result.
 
-Projects that want the shared modules (compaction, command taxonomy, settings,
-log analysis, savings ledger) without pi can import the library bundle:
+### From source (development)
 
-```js
-import { classifyCommand, compactToolResult } from "./dist/pi-agent-config-lib.js";
+Symlink the extensions instead, so `/reload` picks up edits:
+
+```sh
+ln -sfn "$PWD/extensions/tool-logger.ts" ~/.pi/agent/extensions/tool-logger.ts
+ln -sfn "$PWD/extensions/token-saver-report.ts" ~/.pi/agent/extensions/token-saver-report.ts
 ```
 
-`dist/` is gitignored build output — re-run `npm run bundle` after source
-changes.
+## Library use (without pi)
+
+The shared modules are pure TypeScript with no pi imports. They are bundled
+as a single import surface:
+
+```js
+import { classifyCommand, compactToolResult, estimateTokens } from "./dist/pi-output-compactor-lib.js";
+```
+
+Or import the sources directly from `extensions/lib/` (Node ≥ 22 type
+stripping, or any TS loader).
+
+## Architecture
+
+Extensions are thin shells (intake → act → report); all logic lives in pure
+modules behind small interfaces, tested without pi:
+
+| Module | Responsibility |
+|---|---|
+| `lib/tool-events.ts` | Tool Result Intake: `classifyResult` — one interface for reading `tool_result` events |
+| `lib/command-taxonomy.ts` | The one place that answers "what kind of command is this?" (quote-aware via `shell-quote`) |
+| `lib/compaction.ts` | Pure output-compaction helpers + thresholds |
+| `lib/compaction-policy.ts` | What happens to a result: estimate + ACTIVE-mode rewrite decision |
+| `lib/savings-ledger.ts` | Savings accounting + report rendering |
+| `lib/settings.ts` | Pure settings resolve (env > persisted > defaults) + disk adapters |
+| `lib/tool-log.ts` | Log record shape, parsing, aggregation, waste detection |
+| `lib/compaction-registry.ts` | toolCallId handoff so the logger records original sizes after compaction |
+| `lib/report.ts` | Shared multi-line notify/stderr helper |
+
+## Honest notes
+
+- Token estimates use **chars/4** — an approximation. Exact tokenizers are
+  provider-specific; pi is multi-provider.
+- Savings are accounted **per call**. Per-call compression being real does not
+  mean a run is cheaper — longer agent paths can outgrow the savings.
+- Cost figures are **attribution, not billing** (model cost metadata × output
+  tokens).
+- Waste flags are informational; counters are per session.
+- The tool log rotates past 5MB into one backup generation
+  (`tool-log.1.jsonl`).
+
+## Development
+
+```sh
+npm test          # node --test, no build step
+npm run bundle   # dist/ bundles (gitignored)
+git config core.hooksPath .githooks   # pre-commit runs the test suite
+```
+
+`CONTEXT.md` is the domain glossary; `TODO.md` records open ideas and
+deliberate non-actions with reasons.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

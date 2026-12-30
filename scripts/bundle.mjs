@@ -7,7 +7,7 @@
 // Outputs:
 //   dist/token-saver-report.js   — extension bundle (pi loads *.js)
 //   dist/tool-logger.js          — extension bundle
-//   dist/pi-agent-config-lib.js — the shared-module surface (pure, no pi)
+//   dist/pi-output-compactor-lib.js — the shared-module surface (pure, no pi)
 
 import { build } from "esbuild";
 import { mkdir } from "node:fs/promises";
@@ -25,7 +25,7 @@ await mkdir("dist", { recursive: true });
 const targets = [
   ["extensions/token-saver-report.ts", "dist/token-saver-report.js"],
   ["extensions/tool-logger.ts", "dist/tool-logger.js"],
-  ["extensions/lib/index.ts", "dist/pi-agent-config-lib.js"],
+  ["extensions/lib/index.ts", "dist/pi-output-compactor-lib.js"],
 ];
 
 for (const [entryPoints, outfile] of targets) {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as lib from "../extensions/lib/index.ts";
 
-// The lib index is the bundled public surface (dist/pi-agent-config-lib.js).
+// The lib index is the bundled public surface (dist/pi-output-compactor-lib.js).
 // This test pins that the re-exports resolve and collide on no name.
 
 test("lib index re-exports the module surfaces", () => {
