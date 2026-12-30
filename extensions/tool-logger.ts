@@ -26,6 +26,7 @@ import {
 import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
+import { takeCompaction } from "./lib/compaction-registry";
 
 const CHARS_PER_TOKEN = 4;
 const LOG_FILE = join(homedir(), ".pi", "agent", "tool-log.jsonl");
@@ -51,6 +52,7 @@ interface ToolRecord {
   args: Record<string, unknown>;
   outputChars: number;
   outputTokens: number;
+  compactedTokens?: number;
   isError: boolean;
   modelProvider: string;
   modelId: string;
@@ -204,8 +206,16 @@ export default function (pi: ExtensionAPI) {
       return;
     }
 
-    const outputChars = textOfContent(content).length;
-    const outputTokens = Math.max(0, Math.round(outputChars / CHARS_PER_TOKEN));
+    const rawOutputChars = textOfContent(content).length;
+    const rawOutputTokens = Math.max(0, Math.round(rawOutputChars / CHARS_PER_TOKEN));
+
+    // In token-saver ACTIVE mode the content we receive may already be
+    // compacted. The compaction registry carries the original size so waste
+    // detection and token accounting still reflect what the tool produced.
+    const compaction = takeCompaction(event.toolCallId);
+    const outputChars = compaction?.originalChars ?? rawOutputChars;
+    const outputTokens = compaction?.originalTokens ?? rawOutputTokens;
+    const compactedTokens = compaction?.compactedTokens;
 
     // Estimated input cost from the active model's cost metadata (per 1M tokens).
     let inputPerM = 0;
@@ -226,6 +236,7 @@ export default function (pi: ExtensionAPI) {
       args,
       outputChars,
       outputTokens,
+      ...(compactedTokens !== undefined ? { compactedTokens } : {}),
       isError: !!event.isError,
       modelProvider: activeProvider,
       modelId: activeModel,
@@ -342,7 +353,7 @@ export default function (pi: ExtensionAPI) {
       }
 
       // Aggregate by model key.
-      const byModel = new Map<string, { calls: number; outputTokens: number; cost: number; byTool: Map<string, { calls: number; tokens: number }> }>();
+      const byModel = new Map<string, { calls: number; outputTokens: number; cost: number; compactedTokens: number; compactedCalls: number; byTool: Map<string, { calls: number; tokens: number }> }>();
       for (const line of lines) {
         let rec: ToolRecord;
         try {
@@ -351,9 +362,13 @@ export default function (pi: ExtensionAPI) {
           continue;
         }
         const key = `${rec.modelProvider}/${rec.modelId}`;
-        const m = byModel.get(key) ?? { calls: 0, outputTokens: 0, cost: 0, byTool: new Map() };
+        const m = byModel.get(key) ?? { calls: 0, outputTokens: 0, cost: 0, compactedTokens: 0, compactedCalls: 0, byTool: new Map() };
         m.calls += 1;
         m.outputTokens += rec.outputTokens || 0;
+        if (rec.compactedTokens !== undefined) {
+          m.compactedTokens += rec.compactedTokens;
+          m.compactedCalls += 1;
+        }
         m.cost += rec.estCostUsd || 0;
         const t = m.byTool.get(rec.tool) ?? { calls: 0, tokens: 0 };
         t.calls += 1;
@@ -372,6 +387,9 @@ export default function (pi: ExtensionAPI) {
         linesOut.push(`## ${model}`);
         const costStr = anyCost && m.cost > 0 ? `$${m.cost.toFixed(6)}` : "n/a";
         linesOut.push(`  calls: ${m.calls}   output tokens: ${m.outputTokens.toLocaleString()}   est cost: ${costStr}`);
+        if (m.compactedCalls > 0) {
+          linesOut.push(`  compacted: ${m.compactedCalls} calls -> ${m.compactedTokens.toLocaleString()} tok (saved ${(m.outputTokens - m.compactedTokens).toLocaleString()})`);
+        }
         const tools = [...m.byTool.entries()].sort((a, b) => b[1].tokens - a[1].tokens);
         for (const [tool, t] of tools) {
           linesOut.push(`    ${tool}: x${t.calls}  ${t.tokens.toLocaleString()} tok`);
