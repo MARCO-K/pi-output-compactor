@@ -34,6 +34,15 @@ export function estimateTokens(chars: number): number {
   return Math.max(0, Math.round(chars / CHARS_PER_TOKEN));
 }
 
+// ANSI escape sequences (colors, cursor moves): invisible to the model's
+// understanding but real tokens, and they break line templates. Standard
+// escape-sequence pattern (SGR + cursor families).
+const ANSI_PATTERN = /[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g;
+
+export function stripAnsi(text: string): string {
+  return text.replace(ANSI_PATTERN, "");
+}
+
 // ---------- read ----------
 
 const SIG_PATTERN =

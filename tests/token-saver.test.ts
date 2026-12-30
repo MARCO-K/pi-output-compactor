@@ -8,6 +8,7 @@ import {
   compactRead,
   compactTestOutput,
   estimateTokens,
+  stripAnsi,
 } from "../extensions/lib/compaction.ts";
 import { recordCompaction, takeCompaction } from "../extensions/lib/compaction-registry.ts";
 
@@ -170,4 +171,12 @@ test("compaction registry records and consumes by toolCallId", () => {
 test("estimateTokens rounds chars/4", () => {
   assert.equal(estimateTokens(400), 100);
   assert.equal(estimateTokens(0), 0);
+});
+
+test("stripAnsi removes colors and cursor codes", () => {
+  assert.equal(stripAnsi("\u001b[31mred\u001b[0m"), "red");
+  assert.equal(stripAnsi("\u001b[1;32m✓\u001b[0m passed"), "✓ passed");
+  assert.equal(stripAnsi("\u001b[2J\u001b[H"), "");
+  assert.equal(stripAnsi("plain text"), "plain text");
+  assert.equal(stripAnsi(stripAnsi("\u001b[31mx\u001b[0m")), "x"); // idempotent
 });

@@ -129,3 +129,40 @@ test("compaction offloads the original output and points at it", () => {
   // block) — what the model would have seen in full.
   assert.equal(readFileSync(cachePath, "utf8"), big + "\n");
 });
+
+test("compacted output is free of ANSI codes", () => {
+  const esc = "\u001b[";
+  const rgOut = Array.from(
+    { length: 200 },
+    (_, i) => `src/a.ts:${i + 1}: ${esc}31m${"match ".repeat(20)}${esc}0m`,
+  ).join("\n");
+  const event = {
+    toolName: "bash",
+    toolCallId: "ansi-1",
+    input: { command: "rg -n match src" },
+    content: [{ type: "text", text: rgOut }],
+    isError: false,
+  };
+  const result = toolResultHandlers[0](event, ctx) as { content: { text: string }[] } | undefined;
+  assert.ok(result, "expected a content patch");
+  assert.ok(!result!.content[0].text.includes("\u001b"), "no escape codes survive");
+  assert.match(result!.content[0].text, /matches\)/);
+});
+
+test("ANSI-only rewrite when compaction does not apply", () => {
+  // Under every compaction floor, but colored: stripping alone earns the rewrite.
+  const colored = "\u001b[33mwarning: something\u001b[0m\n".repeat(10);
+  const event = {
+    toolName: "bash",
+    toolCallId: "ansi-2",
+    input: { command: "head notes.txt" },
+    content: [{ type: "text", text: colored }],
+    isError: false,
+  };
+  const result = toolResultHandlers[0](event, ctx) as { content: { text: string }[] } | undefined;
+  assert.ok(result, "expected a stripped rewrite");
+  const text = result!.content[0].text;
+  assert.ok(!text.includes("\u001b"), "escape codes stripped");
+  assert.match(text, /warning: something/);
+  assert.ok(!text.includes("saved to"), "no offload pointer for content-preserving rewrites");
+});

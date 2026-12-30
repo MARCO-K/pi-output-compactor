@@ -18,7 +18,10 @@ can rewrite it in ACTIVE mode:
   results, capped ls listings, head/tail git output, failure-preserving test
   output. Never touches errors, targeted reads (`offset`/`limit`), or outputs
   too small to be worth compacting.
-  Two safety mechanisms, adapted from surveyed peers (Chisle, sqz, tameru):
+  ANSI escape codes are stripped in ACTIVE mode (they cost real tokens and
+  break line templates — pi-rtk-optimizer and Chisle do the same); a
+  strip-only rewrite is returned even when compaction doesn't apply. Two
+  safety mechanisms, adapted from surveyed peers (Chisle, sqz, tameru):
   - **Session dedup**: an exact repeat of tool output within a session becomes
     a short reference; a referenced duplicate is *released*, so a deliberate
     re-request always gets full content back.

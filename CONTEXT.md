@@ -40,6 +40,11 @@ these terms; add new terms here as they crystallize.
   a capped session cache (`tool-output-cache`, oldest-first pruning) and the
   compacted view carries a pointer line to it.
 
+- **ANSI Stripping** — `stripAnsi` (compaction.ts) runs at the head of the
+  ACTIVE path: dedup and compaction operate on cleaned text, and a strip-only
+  rewrite is returned even when compaction does not apply (no offload pointer
+  — no content is lost). Report mode stays read-only on the raw text.
+
 - **Savings Accounting** — `lib/savings-ledger.ts`. A pure `SavingsLedger`
   observes one entry per tool result and keeps per-command aggregates and
   totals; `formatReport`/`formatFooter` render the `/tk-save` lines and the

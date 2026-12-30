@@ -37,7 +37,7 @@ let compactionFailures = 0;
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { join } from "node:path";
 import { homedir } from "node:os";
-import { estimateTokens } from "./lib/compaction.ts";
+import { estimateTokens, stripAnsi } from "./lib/compaction.ts";
 import { classifyResult } from "./lib/tool-events.ts";
 import { recordCompaction } from "./lib/compaction-registry.ts";
 import {
@@ -94,11 +94,16 @@ export default function (pi: ExtensionAPI) {
     const outputTokens = Math.max(1, classified.outputTokens);
     const key = commandKey(commandForRule, tool);
 
+    // ACTIVE mode works on cleaned text: ANSI escape codes cost real tokens
+    // and break line templates. Report mode stays read-only on the raw text.
+    const stripped = settings.active && !classified.isError ? stripAnsi(text) : text;
+    const workText = stripped.length < text.length ? stripped : text;
+
     // ACTIVE mode, step 1 — session dedup: an exact repeat of tool output
     // becomes a short reference instead of a full re-delivery. A referenced
     // duplicate is released, so a deliberate re-request always gets content.
     if (settings.active && !classified.isError) {
-      const verdict = dedup.check(text);
+      const verdict = dedup.check(workText);
       if (verdict.duplicate) {
         const ref = dedupReference(verdict.hit);
         const refTokens = estimateTokens(ref.length);
@@ -131,20 +136,26 @@ export default function (pi: ExtensionAPI) {
     }
 
     // ACTIVE mode, step 2 — compaction decisions (errors, targeted reads,
-    // small outputs) are policy and live in lib/compaction-policy.ts. A
-    // compaction that returns the text unchanged is a no-op: treat it as no
-    // compaction.
-    const compacted = tryCompactToolResult(classified, settings.active, settings.thresholds, undefined, () => {
+    // small outputs) are policy and live in lib/compaction-policy.ts, applied
+    // to the cleaned text. A compaction that returns the text unchanged is a
+    // no-op: treat it as no compaction.
+    const workClassified = workText === text ? classified : { ...classified, text: workText };
+    const compacted = tryCompactToolResult(workClassified, settings.active, settings.thresholds, undefined, () => {
       compactionFailures += 1;
     });
-    let compact = compacted && compacted !== text && compacted.length < text.length ? compacted : null;
+    let compact = compacted && compacted !== workText && compacted.length < workText.length ? compacted : null;
+    // ANSI-only rewrite: stripping codes is a win even without compaction.
+    if (!compact && workText.length < text.length) compact = workText;
 
     let actualSavedTokens = 0;
     if (compact) {
-      // Recoverable elision: preserve the original output and point at it.
-      // Best-effort — a failed offload just means no pointer line.
-      const offloaded = writeOffloadedText(cacheDir(), classified.toolCallId, text);
-      if (offloaded) compact = `${compact}\n${offloadPointer(offloaded, outputTokens)}`;
+      // Recoverable elision: when lines were dropped, preserve the original
+      // output and point at it (best-effort). ANSI-only rewrites lose no
+      // content, so they carry no pointer.
+      if (compact !== workText) {
+        const offloaded = writeOffloadedText(cacheDir(), classified.toolCallId, text);
+        if (offloaded) compact = `${compact}\n${offloadPointer(offloaded, outputTokens)}`;
+      }
       const compactedTokens = estimateTokens(compact.length);
       actualSavedTokens = Math.max(0, outputTokens - compactedTokens);
       recordCompaction({

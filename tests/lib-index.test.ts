@@ -9,6 +9,7 @@ test("lib index re-exports the module surfaces", () => {
   // compaction
   assert.equal(lib.estimateTokens(400), 100);
   assert.equal(lib.DEFAULT_THRESHOLDS.readHead, 50);
+  assert.equal(lib.stripAnsi("\u001b[31mx\u001b[0m"), "x");
   // command taxonomy
   assert.equal(lib.classifyCommand("git status"), "git-status");
   assert.equal(lib.commandKey("cd /tmp && rg foo", "bash"), "rg");

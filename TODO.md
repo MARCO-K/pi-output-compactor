@@ -36,10 +36,11 @@ so future reviews don't re-suggest them without new evidence.
   — exact repeats within a session become short references (≥100 tok gate);
   a referenced duplicate is released so deliberate re-requests get full
   content (no reference loops); cleared at session_start.
-- [ ] **ANSI stripping in ACTIVE mode** (pi-rtk-optimizer + Chisle — two
-  independent sources). Color codes inflate char/token counts and break line
-  templates. Strip as a compaction step (ACTIVE only; report mode stays
-  read-only).
+- [x] **ANSI stripping in ACTIVE mode** (done 2026-12-30): `stripAnsi`
+  (compaction.ts) runs at the head of the ACTIVE path — dedup and compaction
+  see cleaned text, and a strip-only rewrite is returned even when
+  compaction doesn't apply (no offload pointer; no content lost). Survey
+  sources: pi-rtk-optimizer + Chisle. Report mode stays read-only.
 - [ ] **Candidate kinds and behaviours from the peer comparison** — *closed
   for now (2026-12-30)*: needs real output samples to tune, so no blind
   implementation. Re-open by running `git commit`/`eslint`/`kubectl`/colored
