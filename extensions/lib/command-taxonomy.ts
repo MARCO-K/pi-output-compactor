@@ -111,18 +111,60 @@ export type CommandKind =
 const TEST_COMMAND_RE =
   /^(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test\b|npx\s+(?:mocha|jest|vitest)\b|node\s+--test\b|pytest\b|cargo\s+test\b|go\s+test\b|ruff\s+check\b|mocha\b|jest\b|vitest\b)/;
 
-/** Classify a single command segment (prefixes like sudo/command/time ignored). */
+// Global git flags that consume the next token as their value.
+const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace"]);
+
+/** Strip leading env-var assignments and wrapper commands (sudo/command/time
+ * with optional flags; value-taking flags like -u consume one more token).
+ * Subshells and wrapped commands (xargs, sh -c) are parsing territory and stay
+ * as-is — they classify as "other". */
+function stripWrappers(segment: string): string {
+  let s = segment.trim();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    const next = s
+      .replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+/, "")
+      .replace(/^(?:sudo|command|time)\s+(?:-\S+\s+)*(?:-u|-g|--user|--group)\s+\S+\s*/, "")
+      .replace(/^(?:sudo|command|time)\s+(?:-\S+\s+)*/, "");
+    if (next !== s) {
+      s = next;
+      changed = true;
+    }
+  }
+  return s;
+}
+
+/** The first non-flag token after `git`, skipping global flags and their
+ * values (`git -C /repo status` → "status"). Null when there is none. */
+function gitSubcommand(tokens: string[]): string | null {
+  for (let i = 1; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (!t.startsWith("-")) return t;
+    if (GIT_VALUE_FLAGS.has(t)) i += 1;
+  }
+  return null;
+}
+
+/** Classify a single command segment (env assignments and wrapper commands
+ * like sudo are stripped first; git subcommands are found after global flags). */
 export function classifySegment(segment: string): CommandKind {
-  const s = segment.replace(/^(?:sudo|command|time)\s+/, "");
+  const s = stripWrappers(segment);
+  if (!s) return "other";
+  const tokens = s.split(/\s+/);
+  if (tokens[0] === "git") {
+    const sub = gitSubcommand(tokens);
+    if (sub === "status") return "git-status";
+    if (sub === "diff" || sub === "show") return "git-diff";
+    if (sub === "log") return "git-log";
+    if (sub === "add" || sub === "commit" || sub === "push" || sub === "pull") return "git-mutating";
+    return "other";
+  }
   if (/^(rg|ripgrep|grep|egrep|fgrep|ack|ag)\b/.test(s)) return "grep";
   if (/^(find|fd)\b/.test(s)) return "find";
   if (/^ls\b/.test(s)) return "ls";
   if (/^tree\b/.test(s)) return "tree";
   if (/^(cat|read|head|tail|bat|type)\s/.test(s)) return "cat";
-  if (/^git\s+status\b/.test(s)) return "git-status";
-  if (/^git\s+(diff|show)\b/.test(s)) return "git-diff";
-  if (/^git\s+log\b/.test(s)) return "git-log";
-  if (/^git\s+(add|commit|push|pull)\b/.test(s)) return "git-mutating";
   if (TEST_COMMAND_RE.test(s)) return "test";
   if (/^docker\s+ps\b/.test(s)) return "docker-ps";
   return "other";

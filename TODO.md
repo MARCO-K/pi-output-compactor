@@ -83,6 +83,16 @@ so future reviews don't re-suggest them without new evidence.
   Non-deterministic, model downloads, heavy deps — compaction must stay
   deterministic, fast, and dependency-free. Clustering (done) is the ceiling
   of what we port from that world.
+- **tree-sitter stays out (for now).** Evaluated 2026-12-30: the real gaps
+  (env-var prefixes, `sudo -u`, `git -C <dir>`, `git --no-pager`) are fixed
+  with targeted normalization in `classifySegment`; subshells (`(rg foo)`)
+  and `xargs` wrappers stay `other` by design — that parsing territory is
+  where `tree-sitter-bash` (WASM) would pay off. Revisit when (a) `other`
+  rows in `/tk-save` repeatedly should have been kinds, or (b)
+  `compactRead` signature extraction becomes a goal (then tree-sitter for the
+  top 2–3 languages, regex heuristic as fallback). The module's constraints —
+  inline, deterministic, never fail, dependency-light — argue against grammar
+  zoos for arbitrary file types today.
 - **Compaction-registry handoff** stays implicit (globalThis symbol, 5-min
   TTL, take-once). It is ordering-sensitive, but it is the only sane seam
   between two independently-loaded extensions, it is tested, and any

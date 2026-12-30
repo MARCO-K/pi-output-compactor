@@ -35,6 +35,28 @@ test("classifySegment strips sudo/command/time prefixes", () => {
   assert.equal(classifySegment("time git status"), "git-status");
 });
 
+test("classifySegment strips env-var assignments and sudo -u wrappers", () => {
+  assert.equal(classifySegment("FOO=1 rg foo"), "grep");
+  assert.equal(classifySegment("A=1 B=2 git status"), "git-status");
+  assert.equal(classifySegment("sudo -u marco git status"), "git-status");
+  assert.equal(classifySegment("time -p rg foo"), "grep");
+});
+
+test("classifySegment finds git subcommands after global flags", () => {
+  assert.equal(classifySegment("git -C /repo status"), "git-status");
+  assert.equal(classifySegment("git -c core.editor=vim log"), "git-log");
+  assert.equal(classifySegment("git --git-dir=/x --work-tree=/y diff"), "git-diff");
+  assert.equal(classifySegment("git --no-pager log"), "git-log");
+  assert.equal(classifySegment("git remote -v"), "other");
+  assert.equal(classifySegment("git -C /repo"), "other");
+});
+
+test("classifySegment leaves subshells and wrapped commands alone", () => {
+  // Parsing territory (tree-sitter in TODO): these stay "other" by design.
+  assert.equal(classifySegment("(rg foo | head)"), "other");
+  assert.equal(classifySegment("xargs -a files.txt rg foo"), "other");
+});
+
 test("classifyCommand uses the primary segment", () => {
   assert.equal(classifyCommand("cd /tmp && git status"), "git-status");
   assert.equal(classifyCommand("export FOO=1; rg foo"), "grep");
