@@ -29,6 +29,10 @@ can rewrite it in ACTIVE mode:
     a capped session cache (`~/.pi/agent/tool-output-cache`) and the
     compacted view points at it — no compaction is irreversible.
 
+  The full pipeline — dedup → strip → compact → offload, per-stage mechanisms,
+  and the reversibility design — is documented in
+  [ACTIVE-MODE.md](ACTIVE-MODE.md).
+
 **tool-logger** appends every tool call to `~/.pi/agent/tool-log.jsonl`
 (size, estimated tokens, estimated cost, active model, waste flags) and
 provides the audit commands. In ACTIVE mode it still records the *original*
