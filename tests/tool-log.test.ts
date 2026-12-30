@@ -31,16 +31,20 @@ test("parseLog skips malformed and blank lines", () => {
   assert.equal(records[1].tool, "read");
 });
 
-test("aggregateWaste collects flagged entries and groups by flag", () => {
+test("aggregateWaste collects flagged entries and groups by flag base name", () => {
   const { flagged, byFlag } = aggregateWaste([
     record({ args: { command: "rg foo" }, outputTokens: 3000, wasteFlags: ["large-output:3000tok"] }),
     record({ tool: "read", args: { path: "a.ts" }, outputTokens: 100, wasteFlags: ["re-read:3x"] }),
+    record({ tool: "read", args: { path: "b.ts" }, outputTokens: 250, wasteFlags: ["re-read:4x"] }),
     record({ tool: "ls", outputTokens: 10 }),
   ]);
-  assert.equal(flagged.length, 2);
+  assert.equal(flagged.length, 3);
   assert.equal(flagged[0].desc, "rg foo");
-  assert.equal(byFlag.get("large-output:3000tok")!.count, 1);
-  assert.equal(byFlag.get("re-read:3x")!.tokens, 100);
+  // Details after ":" must not fragment the grouping.
+  assert.equal(byFlag.get("large-output")!.count, 1);
+  assert.equal(byFlag.get("re-read")!.count, 2);
+  assert.equal(byFlag.get("re-read")!.tokens, 350);
+  assert.equal(byFlag.has("large-output:3000tok"), false);
 });
 
 test("aggregateCost groups by model and tool", () => {

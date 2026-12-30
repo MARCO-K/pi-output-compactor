@@ -41,6 +41,11 @@ so future reviews don't re-suggest them without new evidence.
     changes what the model sees — needs its own mode decision).
   - rtk also collapses passing tests to a count; our run-clustering covers the
     common shape already.
+- [ ] **`gh-json-unfiltered` output guard.** From the 2026-12-30 waste review:
+  1 false positive in 1,356 records — a 72-token setup script that mentioned
+  `gh --json` got flagged. Unlike broad-scan (≥500 tok) and shell-loop
+  (≥1000 tok), this rule has no output-size guard. Consider a minimum-token
+  threshold; pick it from real `gh --json` payload sizes rather than guessing.
 - [ ] **Exact token counting (`js-tiktoken`).** Python's `tiktoken`/`js-tiktoken`
   give exact BPE counts, but only for OpenAI models; pi is multi-provider, so
   chars/4 stays the honest default. Revisit only if OpenAI-family providers

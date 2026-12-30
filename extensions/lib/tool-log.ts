@@ -130,7 +130,13 @@ export interface WasteEntry {
 
 export interface WasteAggregate {
   flagged: WasteEntry[];
+  /** Token totals grouped by the flag's base name (before ":"), so
+   * large-output:5120tok and large-output:3308tok aggregate into one row. */
   byFlag: Map<string, { count: number; tokens: number }>;
+}
+
+function baseFlag(flag: string): string {
+  return flag.split(":")[0];
 }
 
 /** Collect waste-flagged records and group token totals by flag. */
@@ -157,10 +163,11 @@ export function aggregateWaste(records: ToolRecord[]): WasteAggregate {
   const byFlag = new Map<string, { count: number; tokens: number }>();
   for (const f of flagged) {
     for (const flag of f.flags) {
-      const agg = byFlag.get(flag) ?? { count: 0, tokens: 0 };
+      const key = baseFlag(flag);
+      const agg = byFlag.get(key) ?? { count: 0, tokens: 0 };
       agg.count += 1;
       agg.tokens += f.tokens;
-      byFlag.set(flag, agg);
+      byFlag.set(key, agg);
     }
   }
 
