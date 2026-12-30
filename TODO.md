@@ -22,8 +22,11 @@ so future reviews don't re-suggest them without new evidence.
 
 ## Worth exploring
 
-- [ ] **Candidate kinds and behaviours from the peer comparison** (surveyed
-  2026-12-30: `rtk-ai/rtk` README, `MasuRii/pi-rtk-optimizer` README):
+- [ ] **Candidate kinds and behaviours from the peer comparison** — *closed
+  for now (2026-12-30)*: needs real output samples to tune, so no blind
+  implementation. Re-open by running `git commit`/`eslint`/`kubectl`/colored
+  bash commands through the logger and building the kinds from the data.
+  Surveyed 2026-12-30 (`rtk-ai/rtk` README, `MasuRii/pi-rtk-optimizer` README):
   - `git add/commit/push/pull` → rtk replaces the progress output with a
     confirmation line. We classify them (`git-mutating`) and estimate savings
     but never compact. Candidate: head/tail or confirmation-only compaction.
