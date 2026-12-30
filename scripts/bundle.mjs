@@ -18,6 +18,16 @@ const common = {
   platform: "node",
   target: "node18",
   logLevel: "warning",
+  // esbuild strips ordinary comments; the banner keeps the lineage credit
+  // visible at the top of every bundle.
+  banner: {
+    js: `// pi-output-compactor
+// Lineage: part of the holocen/pi-token-trimmer family of slim pi
+// extensions (MIT, by @holocen) — https://github.com/holocen/pi-token-trimmer
+// Compaction approach is "RTK-style" after rtk-ai/rtk (Apache-2.0) —
+// https://github.com/rtk-ai/rtk
+`,
+  },
 };
 
 await mkdir("dist", { recursive: true });

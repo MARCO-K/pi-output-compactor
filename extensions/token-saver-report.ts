@@ -2,6 +2,11 @@
 //
 // RTK-style token savings extension for Pi.
 //
+// Lineage: part of the holocen/pi-token-trimmer family of slim pi
+// extensions (MIT, by @holocen) — https://github.com/holocen/pi-token-trimmer
+// The compaction approach is "RTK-style" after rtk-ai/rtk (Apache-2.0) —
+// https://github.com/rtk-ai/rtk
+//
 // TWO MODES:
 //   report mode (default): READ-ONLY. Measures how many input tokens built-in
 //     tools (read/grep/find/ls) and bash return into context, and estimates

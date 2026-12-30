@@ -2,6 +2,9 @@
 //
 // Combo extension: (1) tool-call logger, (2) model-info status widget.
 //
+// Lineage: part of the holocen/pi-token-trimmer family of slim pi
+// extensions (MIT, by @holocen) — https://github.com/holocen/pi-token-trimmer
+//
 //  1) Tool-call logger: appends a JSON line to ~/.pi/agent/tool-log.jsonl for
 //     every bash/read/grep/find/ls tool execution, capturing tool, args, output
 //     size, estimated tokens, estimated cost, and the active model. Read-only;
