@@ -79,3 +79,29 @@ ln -sfn ~/Projects/pi-agent-config/extensions/token-saver-report.ts \
 ```
 
 Then run `/reload` in pi.
+
+## Bundling for other environments
+
+The `dist/` bundles are self-contained (`shell-quote` inlined, no external
+imports), so other pi installs need no repo and no `node_modules`:
+
+```sh
+npm run bundle                      # build dist/
+npm run install-extensions          # -> ~/.pi/agent/extensions
+node scripts/install-extensions.mjs /path/to/other/.pi/agent/extensions
+```
+
+pi loads `*.js` from its extensions directory, so copying `dist/tool-logger.js`
+and `dist/token-saver-report.js` is also enough by hand. The install script
+skips a bundle when a same-named `.ts` source already sits in the target
+(source mode and bundles would both load and double every tool result).
+
+Projects that want the shared modules (compaction, command taxonomy, settings,
+log analysis, savings ledger) without pi can import the library bundle:
+
+```js
+import { classifyCommand, compactToolResult } from "./dist/pi-agent-config-lib.js";
+```
+
+`dist/` is gitignored build output — re-run `npm run bundle` after source
+changes.

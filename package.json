@@ -1,11 +1,17 @@
 {
   "name": "pi-agent-config",
   "private": true,
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "test": "node --test tests/*.test.ts"
+    "test": "node --test tests/*.test.ts",
+    "bundle": "node scripts/bundle.mjs",
+    "install-extensions": "node scripts/install-extensions.mjs"
   },
   "dependencies": {
     "shell-quote": "^1.12.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }
