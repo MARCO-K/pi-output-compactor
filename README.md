@@ -130,7 +130,13 @@ modules behind small interfaces, tested without pi:
 
 ## Inspiration & related work
 
-The compaction approach is inspired by **RTK** —
+**Original repo:** this work belongs to the lineage of
+[holocen/pi-token-trimmer](https://github.com/holocen/pi-token-trimmer)
+(MIT) by [@holocen](https://github.com/holocen) — slim, low-overhead
+extensions for the pi coding agent that cut per-turn token overhead and track
+costs in real time.
+
+The compaction approach is additionally inspired by **RTK** —
 [rtk-ai/rtk](https://github.com/rtk-ai/rtk) (Apache-2.0), created and
 maintained by the [rtk-ai](https://github.com/rtk-ai) organization (top
 contributors [@KuSh](https://github.com/KuSh) and
