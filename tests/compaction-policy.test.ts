@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_THRESHOLDS } from "../extensions/lib/compaction.ts";
-import { compactToolResult, estimateCompressedChars } from "../extensions/lib/compaction-policy.ts";
+import { compactToolResult, estimateCompressedChars, tryCompactToolResult } from "../extensions/lib/compaction-policy.ts";
 import { classifyResult } from "../extensions/lib/tool-events.ts";
 
 function bashEvent(command: string, text: string, isError = false) {
@@ -75,6 +75,33 @@ test("compactToolResult compacts safe bash through the taxonomy", () => {
   const out = compactToolResult(bashEvent("rg -n match src", rgOut), true, DEFAULT_THRESHOLDS);
   assert.ok(out && out.length < rgOut.length);
   assert.equal(compactToolResult(bashEvent("echo hi", "x".repeat(5000)), true, DEFAULT_THRESHOLDS), null);
+});
+
+// ---- tryCompactToolResult: the best-effort guard ----
+
+test("tryCompactToolResult delegates to compactToolResult", () => {
+  const r = bashEvent("rg foo", "x".repeat(5000));
+  assert.equal(tryCompactToolResult(r, false, DEFAULT_THRESHOLDS), null);
+  const rgOut = Array.from({ length: 200 }, (_, i) => `src/a.ts:${i + 1}: ${"match ".repeat(20)}`).join("\n");
+  const out = tryCompactToolResult(bashEvent("rg -n match src", rgOut), true, DEFAULT_THRESHOLDS);
+  assert.ok(out && out.length < rgOut.length);
+});
+
+test("tryCompactToolResult degrades to null when compaction throws", () => {
+  let notified = false;
+  const out = tryCompactToolResult(
+    bashEvent("rg foo", "x".repeat(5000)),
+    true,
+    DEFAULT_THRESHOLDS,
+    () => {
+      throw new Error("boom");
+    },
+    () => {
+      notified = true;
+    },
+  );
+  assert.equal(out, null);
+  assert.ok(notified, "onThrow should fire so the caller can count failures");
 });
 
 test("compactToolResult compacts large ls but leaves small output untouched", () => {

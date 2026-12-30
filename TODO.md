@@ -14,6 +14,11 @@ so future reviews don't re-suggest them without new evidence.
   const-assignment crash slipped through (ACTIVE mode + no-op compaction).
   Lib-only tests don't exercise extension handlers — keep them in the loop for
   handler changes.
+- [x] **Handler hardening, log rotation, pre-commit hook** (done 2026-12-30):
+  `tryCompactToolResult` degrades compaction failures to no-op (counted,
+  surfaced in `/tk-save`); `tool-logger-handler.test.ts` pins the registry
+  handoff, waste flags, and 5MB rotation against an isolated HOME; the
+  pre-commit hook runs `npm test` (`core.hooksPath = .githooks`).
 - [x] **Savings Ledger extraction** (done 2026-12-30): `lib/savings-ledger.ts`
   owns accounting (`observe`/`summary`) and rendering (`formatReport` /
   `formatFooter`); `/tk-save` and the status footer are pure calls into it, and

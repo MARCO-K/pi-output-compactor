@@ -87,3 +87,22 @@ export function compactToolResult(
       return null;
   }
 }
+
+// Best-effort wrapper: a compaction failure degrades to "no compaction"
+// instead of surfacing as an extension error on the tool result. Compaction
+// is an optimization; it must never be the reason a tool result misbehaves.
+// The injectable compact function exists so tests can exercise the throw path.
+export function tryCompactToolResult(
+  classified: ClassifiedToolResult,
+  active: boolean,
+  thresholds: CompactionThresholds,
+  compact: typeof compactToolResult = compactToolResult,
+  onThrow?: (error: unknown) => void,
+): string | null {
+  try {
+    return compact(classified, active, thresholds);
+  } catch (error) {
+    onThrow?.(error);
+    return null;
+  }
+}

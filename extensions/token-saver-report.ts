@@ -25,6 +25,10 @@
 // persisted settings, which take precedence over defaults). The extension
 // holds one Settings object and writes through it.
 
+// Compaction failures are counted and surfaced in /tk-save; they degrade to
+// "no compaction" rather than erroring on the tool result.
+let compactionFailures = 0;
+
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -39,7 +43,7 @@ import {
   type Settings,
 } from "./lib/settings.ts";
 import { commandKey } from "./lib/command-taxonomy.ts";
-import { compactToolResult, estimateCompressedChars } from "./lib/compaction-policy.ts";
+import { tryCompactToolResult, estimateCompressedChars } from "./lib/compaction-policy.ts";
 import { SavingsLedger, formatFooter, formatReport } from "./lib/savings-ledger.ts";
 import { report } from "./lib/report.ts";
 
@@ -75,13 +79,21 @@ export default function (pi: ExtensionAPI) {
     if (outputChars <= 0) return;
 
     const outputTokens = Math.max(1, classified.outputTokens);
-    const estimatedChars = estimateCompressedChars(commandForRule, outputChars, tool);
-    const estimatedSavedTokens = estimatedChars === null ? 0 : Math.max(0, outputTokens - estimateTokens(estimatedChars));
+    let estimatedSavedTokens = 0;
+    try {
+      const estimatedChars = estimateCompressedChars(commandForRule, outputChars, tool);
+      estimatedSavedTokens = estimatedChars === null ? 0 : Math.max(0, outputTokens - estimateTokens(estimatedChars));
+    } catch {
+      // Estimation is best-effort; a failure just means no estimate.
+      estimatedSavedTokens = 0;
+    }
 
     // ACTIVE mode: compaction decisions (errors, targeted reads, small
     // outputs) are policy and live in lib/compaction-policy.ts. A compaction
     // that returns the text unchanged is a no-op: treat it as no compaction.
-    const compacted = compactToolResult(classified, settings.active, settings.thresholds);
+    const compacted = tryCompactToolResult(classified, settings.active, settings.thresholds, undefined, () => {
+      compactionFailures += 1;
+    });
     const compact = compacted && compacted !== text && compacted.length < text.length ? compacted : null;
 
     let actualSavedTokens = 0;
@@ -207,7 +219,11 @@ export default function (pi: ExtensionAPI) {
         ctx.ui.notify("No tool output measured yet.", "info");
         return;
       }
-      report(ctx, "Token Savings (RTK-style)", formatReport(summary, settings.active));
+      const lines = formatReport(summary, settings.active);
+      if (compactionFailures > 0) {
+        lines.push(`Note: ${compactionFailures} compaction failure(s) degraded to no-op.`);
+      }
+      report(ctx, "Token Savings (RTK-style)", lines);
     },
   });
 }

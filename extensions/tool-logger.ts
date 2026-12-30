@@ -18,7 +18,7 @@
 // Install: place in ~/.pi/agent/extensions/ and run /reload.
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { appendFile, readFile } from "node:fs/promises";
+import { appendFile, readFile, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { takeCompaction } from "./lib/compaction-registry.ts";
@@ -34,13 +34,28 @@ import {
 import { report } from "./lib/report.ts";
 
 const LOG_FILE = join(homedir(), ".pi", "agent", "tool-log.jsonl");
+// One backup generation: past the cap, the current log moves to .1.jsonl
+// (overwriting the previous backup) and starts fresh. Report commands read
+// the current file only.
+const LOG_ROTATED_FILE = join(homedir(), ".pi", "agent", "tool-log.1.jsonl");
+const LOG_MAX_BYTES = 5 * 1024 * 1024;
 
 // Track the active model so tool entries carry the model that ran them.
 let activeProvider = "unknown";
 let activeModel = "unknown";
 
+async function rotateLogIfNeeded(): Promise<void> {
+  try {
+    const st = await stat(LOG_FILE);
+    if (st.size > LOG_MAX_BYTES) await rename(LOG_FILE, LOG_ROTATED_FILE);
+  } catch {
+    // No log yet, or rotation failed: appending proceeds anyway.
+  }
+}
+
 async function logTool(record: ToolRecord): Promise<void> {
   try {
+    await rotateLogIfNeeded();
     await appendFile(LOG_FILE, JSON.stringify(record) + "\n", "utf8");
   } catch {
     // Best-effort; never block tool execution on a logging failure.

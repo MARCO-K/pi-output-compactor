@@ -8,7 +8,8 @@ Personal pi coding-agent extensions.
   `~/.pi/agent/tool-log.jsonl`, shows the active model in the status bar, and
   provides `/tk-log`, `/tk-waste`, and `/tk-cost`. In token-saver ACTIVE mode it
   still records original output sizes (via `lib/compaction-registry.ts`) plus
-  `compactedTokens`.
+  `compactedTokens`. The log rotates past 5MB into one backup generation
+  (`tool-log.1.jsonl`); report commands read the current file only.
 - `extensions/token-saver-report.ts` — measures and (optionally) compacts tool
   output before it enters context. Provides `/tk-save`, `/tk-mode [on|off]`,
   `/tk-status`, and `/tk-set <KEY> <value>`. Settings persist to
@@ -64,6 +65,7 @@ npm test
 
 ```sh
 cd ~/Projects/pi-agent-config && npm install
+git config core.hooksPath .githooks   # pre-commit runs the test suite
 ```
 
 Symlink the extensions into pi's auto-loaded extensions directory (relative
