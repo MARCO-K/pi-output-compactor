@@ -29,6 +29,17 @@ these terms; add new terms here as they crystallize.
   errors, never targeted reads, never outputs the compaction helpers deem too
   small). The extension holds no policy of its own.
 
+- **Session Dedup** — `lib/session-dedup.ts`. Exact repeats of tool output
+  within a session become short references instead of full re-deliveries.
+  A referenced duplicate is **released**: the next occurrence returns in full,
+  so a deliberate re-request never starves. Below `MIN_DEDUP_TOKENS` a
+  reference would cost more than it saves, and none is issued.
+
+- **Recoverable Elision** — `lib/output-cache.ts`. Compaction never loses
+  information the model cannot get back: the original output is preserved in
+  a capped session cache (`tool-output-cache`, oldest-first pruning) and the
+  compacted view carries a pointer line to it.
+
 - **Savings Accounting** — `lib/savings-ledger.ts`. A pure `SavingsLedger`
   observes one entry per tool result and keeps per-command aggregates and
   totals; `formatReport`/`formatFooter` render the `/tk-save` lines and the

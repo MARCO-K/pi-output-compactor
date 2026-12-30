@@ -1,9 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, mkdir } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // The extension resolves settings from process.env at import time; force
 // ACTIVE mode for this test process (node --test runs each file in its own
-// process), then import the extension for real.
+// process), and isolate HOME so the settings file and the output cache land
+// in a temp dir instead of the real agent directory.
+const home = await mkdtemp(join(tmpdir(), "pi-token-saver-test-"));
+await mkdir(join(home, ".pi", "agent"), { recursive: true });
+process.env.HOME = home;
 process.env.TK_ACTIVE = "1";
 const { default: tokenSaver } = await import("../extensions/token-saver-report.ts");
 
@@ -46,7 +54,7 @@ test("tool_result survives no-op compaction (small read in ACTIVE mode)", () => 
 });
 
 test("tool_result rewrites large read results in ACTIVE mode", () => {
-  const big = Array.from({ length: 200 }, (_, i) => `line ${i} body text;`).join("\n");
+  const big = "unique-large-read-marker\n" + Array.from({ length: 200 }, (_, i) => `line ${i} body text;`).join("\n");
   const event = {
     toolName: "read",
     toolCallId: "t-big",
@@ -61,7 +69,7 @@ test("tool_result rewrites large read results in ACTIVE mode", () => {
 });
 
 test("tool_result leaves targeted reads untouched in ACTIVE mode", () => {
-  const big = Array.from({ length: 200 }, (_, i) => `line ${i} body text;`).join("\n");
+  const big = "unique-targeted-read-marker\n" + Array.from({ length: 200 }, (_, i) => `line ${i} body text;`).join("\n");
   const event = {
     toolName: "read",
     toolCallId: "t-targeted",
@@ -81,4 +89,43 @@ test("tool_result ignores unsupported tools", () => {
     isError: false,
   };
   assert.equal(toolResultHandlers[0](event, ctx), undefined);
+});
+
+test("duplicate tool output becomes a session reference, then releases", () => {
+  const text = "dedup scenario content ".repeat(20); // ~520 chars, above the 100-tok gate
+  let n = 0;
+  const ev = () => ({
+    toolName: "bash",
+    toolCallId: `dedup-${++n}`,
+    input: { command: "cat f.txt" },
+    content: [{ type: "text", text }],
+    isError: false,
+  });
+  // First occurrence: recorded, no compaction (cat is not compactable).
+  assert.equal(toolResultHandlers[0](ev(), ctx), undefined);
+  // Second: an exact repeat becomes a reference.
+  const second = toolResultHandlers[0](ev(), ctx) as { content: { text: string }[] } | undefined;
+  assert.ok(second?.content[0].text.includes("duplicate of result #"));
+  assert.ok(second.content[0].text.includes("from this session"));
+  // Third: released — the full content passes through untouched.
+  assert.equal(toolResultHandlers[0](ev(), ctx), undefined);
+});
+
+test("compaction offloads the original output and points at it", () => {
+  const big = "unique-offload-marker\n" + Array.from({ length: 200 }, (_, i) => `line ${i} body text;`).join("\n");
+  const event = {
+    toolName: "read",
+    toolCallId: "offload-1",
+    input: { path: "big.ts" },
+    content: [{ type: "text", text: big }],
+    isError: false,
+  };
+  const result = toolResultHandlers[0](event, ctx) as { content: { text: string }[] } | undefined;
+  assert.ok(result, "expected a content patch");
+  const text = result!.content[0].text;
+  assert.match(text, /full original output \(~[\d,]+ tok\) saved to \S+ —/);
+  const cachePath = text.match(/saved to (\S+) —/)![1];
+  // The cache holds the delivered text (textOfContent appends a newline per
+  // block) — what the model would have seen in full.
+  assert.equal(readFileSync(cachePath, "utf8"), big + "\n");
 });

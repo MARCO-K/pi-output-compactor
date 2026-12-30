@@ -35,4 +35,11 @@ test("lib index re-exports the module surfaces", () => {
   assert.equal(lib.parseLog("{}\nbad\n").length, 1);
   // report
   assert.equal(typeof lib.report, "function");
+  // session dedup
+  const dedup = new lib.SessionDedup();
+  assert.deepEqual(dedup.check("abc"), { duplicate: false });
+  assert.ok(dedup.check("abc").duplicate === false); // below the token gate
+  assert.match(lib.dedupReference({ firstSeenIndex: 1, tokens: 500 }), /duplicate of result #1/);
+  // output cache
+  assert.match(lib.cacheFileName("a/c"), /^[0-9a-f]{16}\.txt$/);
 });

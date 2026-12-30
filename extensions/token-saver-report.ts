@@ -49,6 +49,8 @@ import {
 } from "./lib/settings.ts";
 import { commandKey } from "./lib/command-taxonomy.ts";
 import { tryCompactToolResult, estimateCompressedChars } from "./lib/compaction-policy.ts";
+import { SessionDedup, dedupReference } from "./lib/session-dedup.ts";
+import { cacheDir, offloadPointer, writeOffloadedText } from "./lib/output-cache.ts";
 import { SavingsLedger, formatFooter, formatReport } from "./lib/savings-ledger.ts";
 import { report } from "./lib/report.ts";
 
@@ -68,6 +70,12 @@ function persist(): void {
 
 export default function (pi: ExtensionAPI) {
   const ledger = new SavingsLedger();
+  const dedup = new SessionDedup();
+
+  // Session boundary: dedup references never span sessions.
+  pi.on("session_start", () => {
+    dedup.clear();
+  });
 
   function updateFooter(ctx: { ui: { setWidget: (k: string, l: string[]) => void } }) {
     if (typeof (ctx.ui as { setWidget?: unknown }).setWidget !== "function") return;
@@ -84,6 +92,35 @@ export default function (pi: ExtensionAPI) {
     if (outputChars <= 0) return;
 
     const outputTokens = Math.max(1, classified.outputTokens);
+    const key = commandKey(commandForRule, tool);
+
+    // ACTIVE mode, step 1 — session dedup: an exact repeat of tool output
+    // becomes a short reference instead of a full re-delivery. A referenced
+    // duplicate is released, so a deliberate re-request always gets content.
+    if (settings.active && !classified.isError) {
+      const verdict = dedup.check(text);
+      if (verdict.duplicate) {
+        const ref = dedupReference(verdict.hit);
+        const refTokens = estimateTokens(ref.length);
+        recordCompaction({
+          toolCallId: classified.toolCallId,
+          originalChars: outputChars,
+          compactedChars: ref.length,
+          originalTokens: outputTokens,
+          compactedTokens: refTokens,
+        });
+        ledger.observe({
+          key,
+          outputTokens,
+          estimatedSavedTokens: 0,
+          actualSavedTokens: Math.max(0, outputTokens - refTokens),
+          compacted: true,
+        });
+        updateFooter(ctx);
+        return { content: [{ type: "text", text: ref }] };
+      }
+    }
+
     let estimatedSavedTokens = 0;
     try {
       const estimatedChars = estimateCompressedChars(commandForRule, outputChars, tool);
@@ -93,16 +130,21 @@ export default function (pi: ExtensionAPI) {
       estimatedSavedTokens = 0;
     }
 
-    // ACTIVE mode: compaction decisions (errors, targeted reads, small
-    // outputs) are policy and live in lib/compaction-policy.ts. A compaction
-    // that returns the text unchanged is a no-op: treat it as no compaction.
+    // ACTIVE mode, step 2 — compaction decisions (errors, targeted reads,
+    // small outputs) are policy and live in lib/compaction-policy.ts. A
+    // compaction that returns the text unchanged is a no-op: treat it as no
+    // compaction.
     const compacted = tryCompactToolResult(classified, settings.active, settings.thresholds, undefined, () => {
       compactionFailures += 1;
     });
-    const compact = compacted && compacted !== text && compacted.length < text.length ? compacted : null;
+    let compact = compacted && compacted !== text && compacted.length < text.length ? compacted : null;
 
     let actualSavedTokens = 0;
     if (compact) {
+      // Recoverable elision: preserve the original output and point at it.
+      // Best-effort — a failed offload just means no pointer line.
+      const offloaded = writeOffloadedText(cacheDir(), classified.toolCallId, text);
+      if (offloaded) compact = `${compact}\n${offloadPointer(offloaded, outputTokens)}`;
       const compactedTokens = estimateTokens(compact.length);
       actualSavedTokens = Math.max(0, outputTokens - compactedTokens);
       recordCompaction({
@@ -115,7 +157,7 @@ export default function (pi: ExtensionAPI) {
     }
 
     ledger.observe({
-      key: commandKey(commandForRule, tool),
+      key,
       outputTokens,
       estimatedSavedTokens,
       actualSavedTokens,

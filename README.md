@@ -18,6 +18,13 @@ can rewrite it in ACTIVE mode:
   results, capped ls listings, head/tail git output, failure-preserving test
   output. Never touches errors, targeted reads (`offset`/`limit`), or outputs
   too small to be worth compacting.
+  Two safety mechanisms, adapted from surveyed peers (Chisle, sqz, tameru):
+  - **Session dedup**: an exact repeat of tool output within a session becomes
+    a short reference; a referenced duplicate is *released*, so a deliberate
+    re-request always gets full content back.
+  - **Recoverable elision**: every compaction preserves the original output in
+    a capped session cache (`~/.pi/agent/tool-output-cache`) and the
+    compacted view points at it — no compaction is irreversible.
 
 **tool-logger** appends every tool call to `~/.pi/agent/tool-log.jsonl`
 (size, estimated tokens, estimated cost, active model, waste flags) and
@@ -110,6 +117,8 @@ modules behind small interfaces, tested without pi:
 | `lib/command-taxonomy.ts` | The one place that answers "what kind of command is this?" (quote-aware via `shell-quote`) |
 | `lib/compaction.ts` | Pure output-compaction helpers + thresholds |
 | `lib/compaction-policy.ts` | What happens to a result: estimate + ACTIVE-mode rewrite decision |
+| `lib/session-dedup.ts` | Session-scoped dedup: exact repeats → references, with sticky release |
+| `lib/output-cache.ts` | Recoverable elision: compacted output preserves the original (capped, pruned) |
 | `lib/savings-ledger.ts` | Savings accounting + report rendering |
 | `lib/settings.ts` | Pure settings resolve (env > persisted > defaults) + disk adapters |
 | `lib/tool-log.ts` | Log record shape, parsing, aggregation, waste detection |

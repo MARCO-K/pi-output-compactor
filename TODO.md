@@ -27,19 +27,15 @@ so future reviews don't re-suggest them without new evidence.
 
 ## Worth exploring
 
-- [ ] **Recoverable elision — offload compacted output to a file** (surveyed
-  2026-12-30: Chisle's compressor "saves the full output to a file"; tameru's
-  "recoverable originals"; sqz's escape hatch). Today, elided lines are gone
-  from the model's point of view. On compaction, write the original text to a
-  session-scoped cache (capped, rotated like the tool log) and append a
-  one-line pointer — every compaction becomes reversible.
-- [ ] **Session dedup references** (sqz: "up to 92% on output the model
-  already has", session-scoped cache that never pretends to span sessions).
-  Exact-hash duplicates of tool output within a session → short reference +
-  recovery hint ("identical to an earlier result; re-read/re-run if needed").
-  Attacks the re-read waste our own log flags most (73 entries). Escape hatch
-  needs no extra tool — content stays reproducible from disk/command. New
-  `lib/session-dedup.ts` (node:crypto sha256).
+- [x] **Recoverable elision — offload compacted output to a file** (done
+  2026-12-30): `lib/output-cache.ts` preserves the original of every
+  compaction in `~/.pi/agent/tool-output-cache` (20MB cap, oldest-first
+  pruning) and the compacted view carries a pointer line. Best-effort: a
+  failed offload degrades to a pointerless compaction.
+- [x] **Session dedup references** (done 2026-12-30): `lib/session-dedup.ts`
+  — exact repeats within a session become short references (≥100 tok gate);
+  a referenced duplicate is released so deliberate re-requests get full
+  content (no reference loops); cleared at session_start.
 - [ ] **ANSI stripping in ACTIVE mode** (pi-rtk-optimizer + Chisle — two
   independent sources). Color codes inflate char/token counts and break line
   templates. Strip as a compaction step (ACTIVE only; report mode stays
